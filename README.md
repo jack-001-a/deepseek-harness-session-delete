@@ -119,6 +119,8 @@ not-yet-processed entries remain selected. Changing the search clears the
 selection so hidden rows cannot be acted on accidentally. The manager is an
 accessible modal: Tab and Shift+Tab stay inside it, Escape closes it when no
 Host mutation is running, and closing returns focus to the sidebar opener.
+Search is disabled during a Host mutation so changing the query cannot clear
+the selection of failed or not-yet-processed entries.
 
 A trash entry written by 0.3.0 or older has no accounting record. Restoring one
 still puts the files back and tries to infer the owning workspace from the

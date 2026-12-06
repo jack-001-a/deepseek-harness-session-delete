@@ -2043,7 +2043,7 @@ window.__ModuleLoader__.load({
             placeholder: t('trash.search'),
             'aria-label': t('trash.search'),
             value: query,
-            disabled: loading,
+            disabled: busy,
             onChange: (event) => {
               setQuery(event.target.value)
               setSelectedSessionIds([])

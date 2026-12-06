@@ -1007,6 +1007,13 @@ test('bulk actions stop after the current Host operation and retain unprocessed 
   await settle()
   assert.deepEqual(restored, ['session-a'])
 
+  let searchInput
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props.type === 'search') searchInput = node
+  })
+  assert.ok(searchInput)
+  assert.equal(searchInput.props.disabled, true, 'search cannot clear retry selections during a running batch')
+
   let cancelButton
   walk(form.tree, (node) => {
     if (node.type === 'Button' && text(node) === 'Stop after current item') cancelButton = node
@@ -1023,6 +1030,10 @@ test('bulk actions stop after the current Host operation and retain unprocessed 
   assert.match(trashManagerText(form), /Stopped after 1 successful items; 1 remain selected/)
   assert.match(trashManagerText(form), /session-b/)
   assert.match(trashManagerText(form), /1 selected/)
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props.type === 'search') searchInput = node
+  })
+  assert.equal(searchInput.props.disabled, false, 'search becomes available again after the batch settles')
 })
 
 test('bulk restore does not issue duplicate Host mutations for rapid repeated clicks', async () => {

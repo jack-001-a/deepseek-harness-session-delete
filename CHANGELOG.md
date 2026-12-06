@@ -18,6 +18,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Keep Trash search disabled during active mutations so a mid-batch query change cannot clear failed or unprocessed retry selections.
 - Prevent the delete confirmation from blocking all deletion attempts merely because the current Host cannot perform reference-aware file cleanup.
 
 ## [0.8.0] — 2026-11-28
