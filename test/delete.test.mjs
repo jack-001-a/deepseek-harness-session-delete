@@ -2822,7 +2822,7 @@ test('restore keeps its identity marker when accounting-pending metadata cannot 
   const markerPath = join(entry, '.restoring')
   const marker = JSON.parse(await readFile(markerPath, 'utf8'))
   assert.ok(marker.sourceIdentity, 'the durable marker must retain the original artifact identity')
-  assert.equal(marker.target, store.dir)
+  assert.equal(await realpath(marker.target), await realpath(store.dir))
 
   const displaced = join(store.base, 'displaced-restored-session')
   const replacement = join(store.project, 'replacement-session')

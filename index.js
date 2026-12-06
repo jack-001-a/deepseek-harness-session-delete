@@ -2949,9 +2949,9 @@ class SessionDeleteService {
         )
       }
     }
-    // Keep the identity-bearing marker until Host accounting is complete.
-    // If the pending manifest cannot be committed, the marker remains the
-    // durable proof that a later retry may trust this restored target.
+    // Keep the identity-bearing marker until reattachment succeeds or a
+    // durable pending manifest takes over; otherwise a retry may lose the
+    // proof that this is still the restored target.
     // The files are back; from here on every step reports rather than throws.
     // The store is asked for the header again so the reattachment and the
     // browser summary use the real stored header, not only the identifying
