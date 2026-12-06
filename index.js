@@ -3059,6 +3059,7 @@ class SessionDeleteService {
         TRASH_MANIFEST_MAX_BYTES,
       )
       entry.restoreState = RESTORE_PENDING
+      entry.restoreIdentity = restoreIdentity
       return true
     } catch (error) {
       this[OWNER_SERVICES].logger?.warn(
