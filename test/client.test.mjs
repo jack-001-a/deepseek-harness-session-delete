@@ -992,11 +992,11 @@ test('the red Delete chat action runs a direct permanent deletion beside Move to
 
   assert.equal(calls.length, 1)
   assert.equal(calls[0].request.sessionId, REQUEST.sessionId)
-  assert.equal(calls[0].deleteFiles, true)
+  assert.equal(calls[0].deleteFiles, false)
   assert.match(text(findByRole(form, 'status')), /Deleted permanently/)
 })
 
-test('an unsupported file cleanup option must be unchecked before deleting a chat', async () => {
+test('deletion keeps chat files and does not require an unsupported cleanup toggle', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
   const calls = []
@@ -1009,19 +1009,16 @@ test('an unsupported file cleanup option must be unchecked before deleting a cha
   })
   await settle()
 
-  let checkbox = findByType(form, 'input')
-  assert.equal(checkbox.props.checked, true)
-  footerButtons(form)[1].props.onClick()
-  await settle()
-  assert.deepEqual(calls, [])
-  assert.match(text(findByRole(form, 'alert')), /cannot safely delete chat files/i)
+  const checkboxes = []
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props?.type === 'checkbox') checkboxes.push(node)
+  })
+  assert.equal(checkboxes.length, 0, 'unsupported file cleanup must not be offered')
+  assert.match(text(form.tree), /Uploaded attachments and workspace files will be kept/i)
 
-  checkbox = findByType(form, 'input')
-  checkbox.props.onChange({ target: { checked: false } })
-  await settle()
   footerButtons(form)[1].props.onClick()
   await settle()
-  assert.deepEqual(calls, ['delete'])
+  assert.deepEqual(calls, ['delete'], 'chat deletion proceeds with file cleanup disabled')
 })
 
 test('permanent mode matches the one-step reference confirmation card', async () => {
@@ -1035,32 +1032,34 @@ test('permanent mode matches the one-step reference confirmation card', async ()
   const dialog = dialogElement(form)
   assert.equal(dialog.props.title, 'Delete chat?')
   assert.match(text(dialog.props.description), /This action cannot be undone/)
-  assert.match(text(findByType(form, 'label')), /delete files uploaded or created in this chat/i)
+  assert.match(text(findByRole(form, 'note')), /Uploaded attachments and workspace files will be kept/i)
   const [cancel, confirm] = footerButtons(form)
   assert.equal(text(cancel), 'Cancel')
   assert.equal(text(confirm), 'Delete chat')
   assert.equal(confirm.props.disabled, false, 'the final confirmation is a single explicit click')
-  const fileCheckbox = findByType(form, 'input')
-  assert.equal(fileCheckbox.props.type, 'checkbox')
-  assert.equal(fileCheckbox.props.checked, true, 'the file deletion option is checked by default')
+  const cleanupCheckboxes = []
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props?.type === 'checkbox') cleanupCheckboxes.push(node)
+  })
+  assert.equal(cleanupCheckboxes.length, 0, 'the unsupported cleanup control is not rendered')
   assert.match(dialog.props.className, /dshSessionDelete_modalCard/)
 })
 
-test('the file-deletion checkbox uses the requested Chinese label and can be unchecked', async () => {
+test('safe file cleanup is localized and opt-in when the Host advertises support', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
   const { form } = renderDialog(registrations, dictionaries, React, 'zh', {
-    describeDeletion: async () => DESCRIBE_PERMANENT,
+    describeDeletion: async () => ({ ...DESCRIBE_PERMANENT, canDeleteChatFiles: true }),
   })
   await settle()
 
   const checkbox = findByType(form, 'input')
   assert.equal(checkbox.props.type, 'checkbox')
-  assert.equal(checkbox.props.checked, true)
-  assert.match(text(findByType(form, 'label')), /同时删除在此聊天中上传或创建的文件/)
-  checkbox.props.onChange({ target: { checked: false } })
+  assert.equal(checkbox.props.checked, false, 'file cleanup must be opt-in')
+  assert.match(text(findByType(form, 'label')), /同时清理宿主确认已无引用的文件/)
+  checkbox.props.onChange({ target: { checked: true } })
   await settle()
-  assert.equal(findByType(form, 'input').props.checked, false)
+  assert.equal(findByType(form, 'input').props.checked, true)
 })
 
 test('a trashed conversation is acknowledged and offers restore and purge', async () => {
