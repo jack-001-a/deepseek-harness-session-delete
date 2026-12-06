@@ -6,13 +6,19 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## Unreleased
 
+### Added
+
+- Add searchable Trash bulk selection, ordered batch restore, and separately confirmed batch permanent deletion with per-entry failure retention, progress feedback, and safe stop-after-current-item cancellation.
+
 ### Changed
 
 - Replace the default-checked, unsupported file-cleanup control with a clear file-retention notice. Chat deletion now proceeds without requiring users to disable an unavailable capability; a Host-advertised safe cleanup option remains opt-in.
 - Keep conversation files and shared attachments by default, and align the Trash manager documentation with title-aware search and explicit purge confirmation.
+- Give the full-screen Trash manager modal semantics, a keyboard focus trap, Escape handling and focus restoration to its opener.
 
 ### Fixed
 
+- Keep Trash search disabled during active mutations so a mid-batch query change cannot clear failed or unprocessed retry selections.
 - Prevent the delete confirmation from blocking all deletion attempts merely because the current Host cannot perform reference-aware file cleanup.
 
 ## [0.8.0] — 2026-11-28
