@@ -776,6 +776,57 @@ test('bulk permanent deletion needs a separate final confirmation', async () => 
   assert.match(trashManagerText(form), /1 conversations permanently deleted/)
 })
 
+
+test('bulk permanent deletion excludes accounting-pending entries', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  const purged = []
+  const entries = [
+    { trashId: 'trash-pending', sessionId: 'session-pending', restoreState: 'accounting-pending' },
+    { trashId: 'trash-ready', sessionId: 'session-ready' },
+  ]
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    listTrash: async () => ({
+      entries: entries.filter((entry) => !purged.includes(entry.sessionId)),
+    }),
+    purgeSession: async (sessionId) => {
+      purged.push(sessionId)
+      return { sessionId, purged: true }
+    },
+  })
+  await settle()
+
+  let selectVisible
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Select visible') selectVisible = node
+  })
+  assert.ok(selectVisible)
+  selectVisible.props.onChange({ target: { checked: true } })
+  await settle()
+
+  let purgeSelected
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Permanently delete selected (1)') purgeSelected = node
+  })
+  assert.ok(purgeSelected, 'only the entry with completed workspace accounting is eligible')
+  purgeSelected.props.onClick()
+  await settle()
+
+  let confirm
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Permanently delete 1') confirm = node
+  })
+  assert.ok(confirm)
+  confirm.props.onClick()
+  await settle()
+
+  assert.deepEqual(purged, ['session-ready'])
+  assert.match(trashManagerText(form), /session-pending/)
+  assert.match(trashManagerText(form), /1 selected/)
+})
+
 test('bulk restore does not issue duplicate Host mutations for rapid repeated clicks', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)

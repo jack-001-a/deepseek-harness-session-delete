@@ -1909,6 +1909,7 @@ window.__ModuleLoader__.load({
         Promise.resolve()
           .then(async () => {
             const succeeded = []
+            const partialRestoreIds = []
             let failed = 0
             let partialRestores = 0
             for (let index = 0; index < targets.length; index += 1) {
@@ -1924,6 +1925,7 @@ window.__ModuleLoader__.load({
                   succeeded.push(entry.sessionId)
                   if (kind === 'restore' && (outcome.needsRestart === true || outcome.reattached === false)) {
                     partialRestores += 1
+                    partialRestoreIds.push(entry.sessionId)
                   }
                 } else {
                   failed += 1
@@ -1934,7 +1936,8 @@ window.__ModuleLoader__.load({
               setBulkProgress({ completed: index + 1, total: targets.length })
             }
 
-            setSelectedSessionIds((current) => current.filter((sessionId) => !succeeded.includes(sessionId)))
+            const completedIds = succeeded.filter((sessionId) => !partialRestoreIds.includes(sessionId))
+            setSelectedSessionIds((current) => current.filter((sessionId) => !completedIds.includes(sessionId)))
             setConfirmBulkPurge(false)
             if (failed > 0) {
               setActionError(t('trash.bulkPartial', { completed: succeeded.length, failed }))
