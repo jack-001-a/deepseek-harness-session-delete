@@ -84,7 +84,7 @@ export function isPackageExportIncluded(target, packageFiles) {
 
   return packageFiles.some((pattern) => {
     if (typeof pattern !== 'string' || pattern.length === 0) return false
-    const normalized = pattern.replace(/^\\.\\//, '')
+    const normalized = pattern.replace(/^\.\//, '')
     if (normalized === exportPath) return true
     if (normalized.endsWith('/**')) {
       const directory = normalized.slice(0, -3)

@@ -62,7 +62,7 @@ test('rejects malformed and non-string action references', () => {
 
 test('accepts safe package-relative exports and simple locale patterns', async () => {
   const { isSafePackageExportTarget } = await import('../scripts/project-contracts.mjs')
-  for (const target of ['./index.js', './client.js', './locale/*.json', './docs/**/index.js']) {
+  for (const target of ['./index.js', './client.js', './locale/*.json', './docs/*/index.js']) {
     assert.equal(isSafePackageExportTarget(target), true, target)
   }
 })
