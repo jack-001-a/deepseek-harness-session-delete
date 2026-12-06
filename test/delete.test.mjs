@@ -2823,7 +2823,7 @@ test('restore accounting retry refuses a replaced target even when the replaceme
   const replacement = join(store.project, 'replacement-session')
   await rename(store.dir, displaced)
   await mkdir(replacement)
-  await writeFile(join(replacement, 'session.4.jsonl'), 'replacement sentinel\\n')
+  await writeFile(join(replacement, 'session.4.jsonl'), 'replacement sentinel\n')
   try {
     await symlink(replacement, store.dir, process.platform === 'win32' ? 'junction' : 'dir')
   } catch (error) {
@@ -2841,8 +2841,8 @@ test('restore accounting retry refuses a replaced target even when the replaceme
       error.details?.reason === 'restore-target-replaced',
   )
   assert.ok((await stat(entry)).isDirectory(), 'the Trash recovery record must survive the conflict')
-  assert.equal(await readFile(join(displaced, 'session.4.jsonl'), 'utf8'), '{"seq":0}\\n')
-  assert.equal(await readFile(join(replacement, 'session.4.jsonl'), 'utf8'), 'replacement sentinel\\n')
+  assert.equal(await readFile(join(displaced, 'session.4.jsonl'), 'utf8'), '{"seq":0}\n')
+  assert.equal(await readFile(join(replacement, 'session.4.jsonl'), 'utf8'), 'replacement sentinel\n')
 
   registryOptions.failAttach = false
   await rm(store.dir, { recursive: true, force: true })

@@ -2805,8 +2805,8 @@ class SessionDeleteService {
       if (typeof restoreRecord?.target === 'string') {
         try {
           recordTarget = join(
-            await resolveThroughExistingAncestors(dirname(record.target)),
-            basename(record.target),
+            await resolveThroughExistingAncestors(dirname(restoreRecord.target)),
+            basename(restoreRecord.target),
           )
         } catch {
           recordTarget = undefined
