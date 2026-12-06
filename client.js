@@ -115,8 +115,9 @@ window.__ModuleLoader__.load({
       'dialog.unsupported':
         'This build cannot locate the files of this conversation, so it cannot be deleted from here.',
       'dialog.trashNotice': 'It stays in the Trash for {days} days.',
-      'dialog.filesRetained': 'Also delete files uploaded or created in this chat',
-      'dialog.filesUnsupported': 'This Host cannot safely delete chat files yet. Uncheck this option to delete the conversation while keeping its files.',
+      'dialog.filesRetained': 'Uploaded attachments and workspace files will be kept. Safe cleanup is not available in this Host.',
+      'dialog.filesCleanup': 'Also remove files the Host verifies are no longer used',
+      'dialog.filesUnsupported': 'Safe file cleanup is unavailable on this Host. No files were removed.',
       'trash.open': 'Open Trash',
       'trash.openCount': 'Open Trash ({count})',
       'trash.title': 'Trash',
@@ -162,7 +163,7 @@ window.__ModuleLoader__.load({
       'error.unsafePath': 'That conversation is stored somewhere this build refuses to touch, so nothing was deleted.',
       'error.trashUnavailable': 'The Trash is not available on this device, so nothing was deleted.',
       'error.conflict': 'This conversation changed while it was being deleted. Nothing was deleted — please try again.',
-      'error.filesUnsupported': 'This Host cannot safely delete uploaded or created chat files yet. Uncheck that option to delete only the conversation and keep its files.',
+      'error.filesUnsupported': 'Safe file cleanup is unavailable on this Host. The conversation can be deleted while its files are kept.',
       'error.unknown': 'The conversation could not be deleted.',
     }
     const zh = {
@@ -193,8 +194,9 @@ window.__ModuleLoader__.load({
       'dialog.children': '由该对话分叉出的 {count} 个会话会保留，并仍指向一个已删除的父对话。',
       'dialog.unsupported': '当前版本无法定位该对话的文件，因此无法在此删除它。',
       'dialog.trashNotice': '它会在回收站中保留 {days} 天。',
-      'dialog.filesRetained': '同时删除在此聊天中上传或创建的文件',
-      'dialog.filesUnsupported': '当前宿主暂不支持安全删除聊天文件。取消勾选此项后，可以仅删除聊天并保留文件。',
+      'dialog.filesRetained': '上传的附件和工作区文件会保留。当前宿主尚不支持安全清理。',
+      'dialog.filesCleanup': '同时清理宿主确认已无引用的文件',
+      'dialog.filesUnsupported': '当前宿主不支持安全文件清理；没有删除任何文件。',
       'trash.open': '打开回收站',
       'trash.openCount': '回收站（{count}）',
       'trash.title': '回收站',
@@ -239,7 +241,7 @@ window.__ModuleLoader__.load({
       'error.unsafePath': '该对话存放在本版本拒绝操作的位置，本次未删除任何内容。',
       'error.trashUnavailable': '本机没有可用的回收站，本次未删除任何内容。',
       'error.conflict': '该对话在删除过程中发生了变化，本次未删除任何内容，请重试。',
-      'error.filesUnsupported': '当前宿主暂不支持安全删除聊天中上传或创建的文件。取消勾选文件删除选项，即可仅删除聊天并保留文件。',
+      'error.filesUnsupported': '当前宿主不支持安全文件清理。可以仅删除会话并保留文件。',
       'error.unknown': '该对话未能删除。',
     }
 
@@ -1304,7 +1306,7 @@ window.__ModuleLoader__.load({
       const [pendingAction, setPendingAction] = React.useState(undefined)
       const [actionResult, setActionResult] = React.useState(undefined)
       const [restored, setRestored] = React.useState(false)
-      const [deleteFiles, setDeleteFiles] = React.useState(true)
+      const [deleteFiles, setDeleteFiles] = React.useState(false)
       // State updates render asynchronously. This ref closes the gap between
       // the first click and the next render, preventing duplicate mutations
       // and an early dismissal while the Host is already working.
@@ -1356,7 +1358,7 @@ window.__ModuleLoader__.load({
       const describedBy = [
         loading ? undefined : descriptionId,
         error !== undefined ? errorId : undefined,
-        deleteFiles && !canDeleteFiles && !loading && !unsupported ? filesWarningId : undefined,
+        !canDeleteFiles && !loading && !unsupported && outcome === undefined ? filesWarningId : undefined,
         outcome !== undefined ? childrenId : undefined,
       ]
         .filter(Boolean)
@@ -1494,30 +1496,36 @@ window.__ModuleLoader__.load({
         body.push(h('div', { className: 'dshSessionDelete_note', key: 'trashNotice' }, t('dialog.trashNotice', { days: info.retentionDays })))
       }
       if (!loading && !unsupported && outcome === undefined) {
-        body.push(
-          h(
-            'label',
-            { className: 'dshSessionDelete_fileRow', key: 'filesOption' },
-            h('input', {
-              type: 'checkbox',
-              className: 'dshSessionDelete_fileCheckbox',
-              checked: deleteFiles,
-              disabled: busy,
-              onChange: (event) => {
-                setDeleteFiles(event.target.checked)
-                setError(undefined)
-              },
-            }),
-            h('span', null, t('dialog.filesRetained')),
-          ),
-        )
-        if (deleteFiles && !canDeleteFiles) {
+        if (canDeleteFiles) {
+          // Cleanup is opt-in even when the Host supports it. The provider
+          // must prove that every candidate is unreferenced before removal.
+          body.push(
+            h(
+              'label',
+              { className: 'dshSessionDelete_fileRow', key: 'filesOption' },
+              h('input', {
+                type: 'checkbox',
+                className: 'dshSessionDelete_fileCheckbox',
+                checked: deleteFiles,
+                disabled: busy,
+                onChange: (event) => {
+                  setDeleteFiles(event.target.checked)
+                  setError(undefined)
+                },
+              }),
+              h('span', null, t('dialog.filesCleanup')),
+            ),
+          )
+        } else {
+          // Do not present a non-functional checkbox. The conversation can
+          // still be deleted while shared attachments and workspace files
+          // remain untouched.
           body.push(h('div', {
             id: filesWarningId,
             role: 'note',
             className: 'dshSessionDelete_fileWarning',
-            key: 'filesWarning',
-          }, t('dialog.filesUnsupported')))
+            key: 'filesRetained',
+          }, t('dialog.filesRetained')))
         }
       }
       if (deleting) {
