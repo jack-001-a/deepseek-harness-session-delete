@@ -479,6 +479,8 @@ test('registers identical en/zh dictionaries covering every key the code uses', 
   const zh = dictionaries[NS].zh
   const en = dictionaries[NS].en
   assert.deepEqual(Object.keys(zh).sort(), Object.keys(en).sort())
+  assert.equal(en['trash.search'], 'Search by name or session ID')
+  assert.equal(zh['trash.search'], '按会话名称或 ID 搜索')
 
   const source = await readFile(new URL('../client.js', import.meta.url), 'utf8')
   // Every dictionary key the source mentions, whether it is looked up
