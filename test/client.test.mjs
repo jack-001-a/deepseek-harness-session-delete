@@ -1033,7 +1033,7 @@ test('permanent mode matches the one-step reference confirmation card', async ()
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
   const { form } = renderDialog(registrations, dictionaries, React, 'en', {
-    describeDeletion: async () => DESCRIBE_PERMANENT,
+    describeDeletion: async () => ({ ...DESCRIBE_PERMANENT, canDeleteChatFiles: false }),
   })
   await settle()
 
