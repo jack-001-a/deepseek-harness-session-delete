@@ -154,6 +154,9 @@ window.__ModuleLoader__.load({
       'trash.bulkRestoredPartial': '{count} conversations restored; {partial} need a Harness restart to finish workspace reattachment.',
       'trash.bulkPurged': '{count} conversations permanently deleted.',
       'trash.bulkPartial': '{completed} completed; {failed} failed. Failed entries remain available for retry.',
+      'trash.cancelBulk': 'Stop after current item',
+      'trash.bulkStopping': 'Stopping after the current item…',
+      'trash.bulkCancelled': 'Stopped after {completed} successful items; {remaining} remain selected ({failed} failed).',
       'dialog.restore': 'Restore',
       'dialog.purge': 'Delete permanently',
       'dialog.restoring': 'Restoring…',
@@ -245,6 +248,9 @@ window.__ModuleLoader__.load({
       'trash.bulkRestoredPartial': '已恢复 {count} 个对话，其中 {partial} 个需要重启 Harness 才能完成工作区挂接。',
       'trash.bulkPurged': '已永久删除 {count} 个对话。',
       'trash.bulkPartial': '成功完成 {completed} 项，{failed} 项失败。失败的条目会保留以便重试。',
+      'trash.cancelBulk': '当前项目完成后停止',
+      'trash.bulkStopping': '当前项目完成后将停止…',
+      'trash.bulkCancelled': '已完成 {completed} 项后停止；仍有 {remaining} 项保留在选择中（其中 {failed} 项失败）。',
       'dialog.restore': '恢复',
       'dialog.purge': '永久删除',
       'dialog.restoring': '正在恢复…',
@@ -1793,6 +1799,8 @@ window.__ModuleLoader__.load({
       // State commits on a later render. Lock synchronously so two clicks in
       // the same event turn cannot dispatch duplicate Restore/Purge mutations.
       const actionInFlightRef = React.useRef(false)
+      // A bulk cancel stops only the next item; the in-flight Host transaction settles first.
+      const bulkCancelRef = React.useRef(false)
 
       const refresh = () => {
         setLoading(true)
@@ -1902,8 +1910,9 @@ window.__ModuleLoader__.load({
         }
 
         actionInFlightRef.current = true
+        bulkCancelRef.current = false
         setBulkBusy(true)
-        setBulkProgress({ completed: 0, total: targets.length })
+        setBulkProgress({ completed: 0, total: targets.length, cancelRequested: false })
         setActionError(undefined)
         setNotice(undefined)
         Promise.resolve()
@@ -1912,7 +1921,13 @@ window.__ModuleLoader__.load({
             const partialRestoreIds = []
             let failed = 0
             let partialRestores = 0
+            let processed = 0
+            let cancelled = false
             for (let index = 0; index < targets.length; index += 1) {
+              if (bulkCancelRef.current) {
+                cancelled = true
+                break
+              }
               const entry = targets[index]
               try {
                 const outcome = kind === 'restore'
@@ -1933,13 +1948,21 @@ window.__ModuleLoader__.load({
               } catch {
                 failed += 1
               }
-              setBulkProgress({ completed: index + 1, total: targets.length })
+              processed = index + 1
+              setBulkProgress({ completed: processed, total: targets.length, cancelRequested: bulkCancelRef.current })
             }
+            if (bulkCancelRef.current && processed < targets.length) cancelled = true
 
             const completedIds = succeeded.filter((sessionId) => !partialRestoreIds.includes(sessionId))
             setSelectedSessionIds((current) => current.filter((sessionId) => !completedIds.includes(sessionId)))
             setConfirmBulkPurge(false)
-            if (failed > 0) {
+            if (cancelled) {
+              setNotice(t('trash.bulkCancelled', {
+                completed: completedIds.length,
+                remaining: targets.length - completedIds.length,
+                failed,
+              }))
+            } else if (failed > 0) {
               setActionError(t('trash.bulkPartial', { completed: succeeded.length, failed }))
             } else if (kind === 'restore' && partialRestores > 0) {
               setNotice(t('trash.bulkRestoredPartial', { count: succeeded.length, partial: partialRestores }))
@@ -1953,6 +1976,7 @@ window.__ModuleLoader__.load({
           })
           .finally(() => {
             actionInFlightRef.current = false
+            bulkCancelRef.current = false
             setBulkBusy(false)
             setBulkProgress(undefined)
           })
@@ -2070,6 +2094,19 @@ window.__ModuleLoader__.load({
           bulkProgress !== undefined
             ? h('span', { className: 'dshSessionDelete_trashManagerStatus', role: 'status' }, t('trash.bulkProgress', bulkProgress))
             : null,
+          bulkProgress !== undefined && !bulkProgress.cancelRequested
+            ? h(adapter.Button, {
+              type: 'button',
+              variant: 'outline',
+              size: 'small',
+              onClick: () => {
+                bulkCancelRef.current = true
+                setBulkProgress((current) => current === undefined ? current : { ...current, cancelRequested: true })
+              },
+            }, t('trash.cancelBulk'))
+            : bulkProgress?.cancelRequested === true
+              ? h('span', { className: 'dshSessionDelete_trashManagerStatus' }, t('trash.bulkStopping'))
+              : null,
         ))
       }
       if (loading) {

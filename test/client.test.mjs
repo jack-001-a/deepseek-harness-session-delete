@@ -886,6 +886,67 @@ test('bulk permanent deletion excludes accounting-pending entries', async () => 
   assert.match(trashManagerText(form), /1 selected/)
 })
 
+
+test('bulk actions stop after the current Host operation and retain unprocessed entries', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  const restored = []
+  let resolveFirst
+  const firstRestore = new Promise((resolve) => { resolveFirst = resolve })
+  const entries = [
+    { trashId: 'trash-a', sessionId: 'session-a' },
+    { trashId: 'trash-b', sessionId: 'session-b' },
+  ]
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    listTrash: async () => ({
+      entries: entries.filter((entry) => !restored.includes(entry.sessionId)),
+    }),
+    restoreSession: (sessionId) => {
+      restored.push(sessionId)
+      return sessionId === 'session-a'
+        ? firstRestore.then(() => ({ sessionId, restored: true, reattached: true }))
+        : Promise.resolve({ sessionId, restored: true, reattached: true })
+    },
+  })
+  await settle()
+
+  let selectVisible
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Select visible') selectVisible = node
+  })
+  assert.ok(selectVisible)
+  selectVisible.props.onChange({ target: { checked: true } })
+  await settle()
+
+  let restoreSelected
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Restore selected (2)') restoreSelected = node
+  })
+  assert.ok(restoreSelected)
+  restoreSelected.props.onClick()
+  await settle()
+  assert.deepEqual(restored, ['session-a'])
+
+  let cancelButton
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Stop after current item') cancelButton = node
+  })
+  assert.ok(cancelButton)
+  cancelButton.props.onClick()
+  await settle()
+  assert.match(trashManagerText(form), /Stopping after the current item/)
+
+  resolveFirst()
+  await settle()
+
+  assert.deepEqual(restored, ['session-a'], 'the second Host operation is never dispatched after cancellation')
+  assert.match(trashManagerText(form), /Stopped after 1 successful items; 1 remain selected/)
+  assert.match(trashManagerText(form), /session-b/)
+  assert.match(trashManagerText(form), /1 selected/)
+})
+
 test('bulk restore does not issue duplicate Host mutations for rapid repeated clicks', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)

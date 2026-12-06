@@ -8,7 +8,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Added
 
-- Add searchable Trash bulk selection, ordered batch restore, and separately confirmed batch permanent deletion with per-entry failure retention and progress feedback.
+- Add searchable Trash bulk selection, ordered batch restore, and separately confirmed batch permanent deletion with per-entry failure retention, progress feedback, and safe stop-after-current-item cancellation.
 
 ### Changed
 
