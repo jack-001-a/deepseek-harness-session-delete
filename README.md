@@ -116,7 +116,9 @@ separate final confirmation; entries with pending workspace reattachment are
 excluded, and failed entries remain selected for retry. A running batch can
 stop after its current Host transaction without interrupting that transaction;
 not-yet-processed entries remain selected. Changing the search clears the
-selection so hidden rows cannot be acted on accidentally.
+selection so hidden rows cannot be acted on accidentally. The manager is an
+accessible modal: Tab and Shift+Tab stay inside it, Escape closes it when no
+Host mutation is running, and closing returns focus to the sidebar opener.
 
 A trash entry written by 0.3.0 or older has no accounting record. Restoring one
 still puts the files back and tries to infer the owning workspace from the

@@ -569,6 +569,84 @@ test('the plain Trash manager restores focus to its opener when closed', async (
   }
 })
 
+test('the Trash manager has modal semantics, traps keyboard focus, and closes on Escape', async () => {
+  const { plugin, React } = await loadPlugin({ primitives: false })
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  let closed = 0
+  let openerFocused = 0
+  const opener = { focus: () => { openerFocused += 1 } }
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    trashOpener: opener,
+    settleTrashManager: () => { closed += 1 },
+    listTrash: async () => ({ entries: [] }),
+  })
+  await settle()
+
+  const dialog = findByRole(form, 'dialog')
+  assert.ok(dialog)
+  assert.equal(dialog.props['aria-modal'], 'true')
+  assert.equal(dialog.props['aria-labelledby'], 'dshSessionDelete_trashTitle')
+  assert.equal(dialog.props['aria-describedby'], 'dshSessionDelete_trashDescription')
+  assert.ok(findById(form.tree, 'dshSessionDelete_trashTitle'))
+  assert.ok(findById(form.tree, 'dshSessionDelete_trashDescription'))
+
+  const outside = {}
+  let activeElement = outside
+  let firstFocused = 0
+  let lastFocused = 0
+  let rootFocused = 0
+  const first = { focus: () => { firstFocused += 1; activeElement = first } }
+  const last = { focus: () => { lastFocused += 1; activeElement = last } }
+  const root = {
+    ownerDocument: { get activeElement() { return activeElement } },
+    querySelectorAll: () => [first, last],
+    contains: (target) => target === first || target === last,
+    focus: () => { rootFocused += 1 },
+  }
+  dialog.props.ref.current = root
+
+  let forwardPrevented = false
+  dialog.props.onKeyDown({
+    key: 'Tab',
+    shiftKey: false,
+    preventDefault: () => { forwardPrevented = true },
+  })
+  assert.equal(forwardPrevented, true)
+  assert.equal(firstFocused, 1, 'Tab from outside the overlay returns focus to its first control')
+
+  let reversePrevented = false
+  dialog.props.onKeyDown({
+    key: 'Tab',
+    shiftKey: true,
+    preventDefault: () => { reversePrevented = true },
+  })
+  assert.equal(reversePrevented, true)
+  assert.equal(lastFocused, 1, 'Shift+Tab from the first control wraps to the last control')
+
+  root.querySelectorAll = () => []
+  let emptyPrevented = false
+  dialog.props.onKeyDown({
+    key: 'Tab',
+    preventDefault: () => { emptyPrevented = true },
+  })
+  assert.equal(emptyPrevented, true)
+  assert.equal(rootFocused, 1, 'focus stays on the dialog when every control is temporarily disabled')
+
+  let escapePrevented = false
+  let escapeStopped = false
+  dialog.props.onKeyDown({
+    key: 'Escape',
+    preventDefault: () => { escapePrevented = true },
+    stopPropagation: () => { escapeStopped = true },
+  })
+  assert.equal(escapePrevented, true)
+  assert.equal(escapeStopped, true)
+  assert.equal(closed, 1, 'Escape closes the idle Trash manager')
+  assert.equal(openerFocused, 1, 'closing returns focus to the sidebar opener')
+})
+
 test('the Trash manager lists sessions without exposing filesystem paths', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)

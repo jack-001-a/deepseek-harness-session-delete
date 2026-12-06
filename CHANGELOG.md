@@ -14,6 +14,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - Replace the default-checked, unsupported file-cleanup control with a clear file-retention notice. Chat deletion now proceeds without requiring users to disable an unavailable capability; a Host-advertised safe cleanup option remains opt-in.
 - Keep conversation files and shared attachments by default, and align the Trash manager documentation with title-aware search and explicit purge confirmation.
+- Give the full-screen Trash manager modal semantics, a keyboard focus trap, Escape handling and focus restoration to its opener.
 
 ### Fixed
 

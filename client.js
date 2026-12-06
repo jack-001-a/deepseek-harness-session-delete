@@ -1801,6 +1801,7 @@ window.__ModuleLoader__.load({
       const actionInFlightRef = React.useRef(false)
       // A bulk cancel stops only the next item; the in-flight Host transaction settles first.
       const bulkCancelRef = React.useRef(false)
+      const rootRef = React.useRef(null)
 
       const refresh = () => {
         setLoading(true)
@@ -1836,10 +1837,47 @@ window.__ModuleLoader__.load({
           .catch(() => {})
       }, [])
 
+      React.useEffect(() => {
+        const root = rootRef.current
+        if (!root) return
+        const marked = root.querySelector('[data-session-delete-autofocus]')
+        const target = marked && marked.matches(FOCUSABLE_SELECTOR)
+          ? marked
+          : focusableElements(root)[0] ?? root
+        if (typeof target.focus === 'function') target.focus()
+      }, [])
+
       const close = () => {
         if (actionInFlightRef.current || busySessionId !== undefined || bulkBusy) return
         restoreFocus(opener)
         settleTrashManager()
+      }
+      const onKeyDown = (event) => {
+        if (event.key === 'Escape') {
+          event.preventDefault()
+          event.stopPropagation()
+          close()
+          return
+        }
+        if (event.key !== 'Tab') return
+        const root = rootRef.current
+        const focusables = focusableElements(root)
+        if (focusables.length === 0) {
+          event.preventDefault()
+          if (typeof root?.focus === 'function') root.focus()
+          return
+        }
+        const first = focusables[0]
+        const last = focusables[focusables.length - 1]
+        const active = root?.ownerDocument?.activeElement
+        const outside = active === undefined || !root.contains(active)
+        if (event.shiftKey && (active === first || outside)) {
+          event.preventDefault()
+          last.focus()
+        } else if (!event.shiftKey && (active === last || outside)) {
+          event.preventDefault()
+          first.focus()
+        }
       }
       const runRestore = (entry) => {
         if (actionInFlightRef.current) return
@@ -2236,13 +2274,18 @@ window.__ModuleLoader__.load({
       }
 
       return h(
-        'main',
+        'div',
         {
+          ref: rootRef,
+          tabIndex: -1,
           className: 'dshSessionDelete_trashPage',
-          role: 'main',
-          'aria-label': t('trash.title'),
+          role: 'dialog',
+          'aria-modal': 'true',
+          'aria-labelledby': 'dshSessionDelete_trashTitle',
+          'aria-describedby': 'dshSessionDelete_trashDescription',
           'aria-busy': busy ? 'true' : undefined,
           onClose: close,
+          onKeyDown,
         },
         h(
           'header',
@@ -2250,8 +2293,8 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dshSessionDelete_trashPageHeading' },
-            h('h1', { className: 'dshSessionDelete_trashPageTitle' }, t('trash.title')),
-            h('p', { className: 'dshSessionDelete_trashPageDescription' }, t('trash.description', { days: retentionDays })),
+            h('h1', { id: 'dshSessionDelete_trashTitle', className: 'dshSessionDelete_trashPageTitle' }, t('trash.title')),
+            h('p', { id: 'dshSessionDelete_trashDescription', className: 'dshSessionDelete_trashPageDescription' }, t('trash.description', { days: retentionDays })),
           ),
           h(adapter.Button, { type: 'button', variant: 'outline', disabled: busy, onClick: close }, t('trash.close')),
         ),
