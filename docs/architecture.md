@@ -10,7 +10,7 @@ reviewable before either side is changed.
 |---|---|---|
 | Session selection | client.js | Adds the sidebar menu action and row action; captures the selected session id and display title |
 | Confirmation | client.js | Asks the Host for capabilities, explains Trash vs. permanent mode, confirms the target, and reports the result |
-| Trash manager | client.js | Lists Host Trash entries from the sidebar footer, searches session IDs, restores entries, and guards permanent purge with exact-ID confirmation |
+| Trash manager | client.js | Lists path-free Host Trash entries from the sidebar footer, searches saved titles and session IDs, supports individual and bulk restore/purge, and guards destructive actions |
 | Persistence mutation | index.js | Locates and moves/removes the session artifact; coordinates the Host write lease |
 | Workspace state | index.js | Captures and releases membership, order, pin and archive state; replays it on restore |
 | Session-list projection | index.js | Retains cached row/title metadata while Trash is recoverable; clears it only after irreversible removal |
@@ -207,22 +207,37 @@ slot, which renders above Settings. It is hidden unless describe() reports
 canListTrash: true. The count comes from the Host's refreshed Trash index and
 is resynchronized after deletes and manager refreshes.
 
-The manager reads listTrash(), whose browser-facing projection contains
-only the session ID, deletion timestamp and restore state. Each directory scan
-is bounded to 500 raw entries and 16 MiB of aggregate manifest data; if the
-byte budget is exceeded or a manifest changes during inspection, the Host
-aborts the listing rather than presenting a partial inventory as complete. The Host never sends
+The manager reads listTrash(), whose browser-facing projection contains the
+trash entry ID, session ID, optional saved display title, deletion timestamp,
+and optional restore state. Each directory scan is bounded to 500 raw entries
+and 16 MiB of aggregate manifest data; if the byte budget is exceeded or a
+manifest changes during inspection, the Host aborts the listing rather than
+presenting a partial inventory as complete. The Host never sends
 originalPath across the Gateway: that filesystem path remains private
-transaction metadata. The manager also cannot show a title because the manifest
-deliberately stores only the reduced session header. Search is client-side over
-the session ID. Restore reuses the same
-Host endpoint and refreshes the session catalog; an accounting-pending entry
-can retry the workspace attachment without moving its artifact again.
+transaction metadata. The display title is bounded metadata captured at
+delete time; older entries without one fall back to the session ID. Search is
+client-side over both title and session ID. Restore reuses the same Host
+endpoint and refreshes the session catalog; an accounting-pending entry can
+retry the workspace attachment without moving its artifact again.
 
-Permanent purge is guarded by exact full-session-ID entry in the browser and
-then uses the Host's existing purge() operation lock. The manager refreshes
-the list after successful mutations. listTrash() runs the Host retention
-sweep, so listing is also the point at which expired items may be removed.
+The manager supports selecting individual rows or all currently visible search
+results. Bulk restore and bulk purge run sequentially in the order shown by the
+Host listing. A bulk purge has its own final confirmation and excludes entries
+whose workspace reattachment is still pending. Fully completed items are
+removed from the selection; failed items and partial restores remain selected
+for retry. A user may stop a running batch after its current Host transaction
+settles, leaving unprocessed items selected. Search is disabled while a batch
+is active, and changing the query while idle clears the selection so hidden
+entries cannot be acted on accidentally. A single-item permanent purge still
+requires the exact full session ID; batch purge uses the separate count-based
+confirmation.
+
+The Trash manager is exposed as a modal dialog with labelled title and
+description, initial focus, a Tab/Shift+Tab focus trap, Escape-to-close while
+idle, and focus restoration to the sidebar opener. It cannot be dismissed
+while a Host mutation is active. The manager refreshes the list after
+successful mutations. listTrash() runs the Host retention sweep, so listing is
+also the point at which expired items may be removed.
 
 ## Error and UI behavior
 
@@ -233,10 +248,12 @@ Unknown errors use a fallback message rather than hiding the failure.
 
 The confirmation dialog has distinct checking, pending, error, completed,
 restore and purge states. Permanent mode requires an explicit final
-destructive-action click. The Trash manager separately requires typing the
-exact full session ID before purge, and has loading, empty, filtered-empty,
-action-pending, partial-restore and failure states; load failures are never
-presented as an empty Trash.
+destructive-action click. The Trash manager has loading, empty, filtered-empty,
+action-pending, per-item and batch progress, partial-restore, cancellation and
+failure states; load failures are never presented as an empty Trash. A single
+purge requires typing the exact full session ID, while bulk purge requires a
+separate explicit count-based confirmation. Its modal semantics, focus trap,
+Escape handling and focus restoration are covered by client regression tests.
 The fallback dialog must only dismiss on an actual backdrop click; clicks on
 its content must not bubble into a close action.
 
