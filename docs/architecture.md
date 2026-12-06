@@ -95,16 +95,19 @@ operation lock. The operation follows this order:
    unreadable record is not treated as a missing session.
 2. Ask the Host activity pipeline whether work is still running. Refuse a
    busy conversation before changing files or workspace state.
-3. Count forked child sessions. They survive deletion and the UI can tell the
+3. Preflight the provider's per-Session artifact locator against the
+   trusted store root and symlink boundaries. On handle-based Hosts, refuse
+   layouts other than the verified JSONL artifact before stopping, flushing or
+   detaching live Session state.
+4. Count forked child sessions. They survive deletion and the UI can tell the
    user how many remain linked to the deleted parent.
-4. Stop and flush live work, detach live session/agent state, then acquire the
+5. Stop and flush live work, detach live session/agent state, then acquire the
    Host-native persistence write lease when the current Host exposes it.
-5. Verify the persistence locator against the store's trusted root. In Trash
-   mode, sample the owning workspace, display-slot anchor, pin and archive marks
+6. Re-verify the locator while holding the write lease. In Trash mode, sample
+   the owning workspace, display-slot anchor, pin and archive marks
    immediately before writing the Trash manifest; this includes Registry
-   changes that complete during the stop/lease steps.
-6. Move the session artifact to Trash, or remove its durable log in permanent
-   mode.
+   changes that complete during the stop/lease steps. Then move the artifact
+   to Trash, or remove its durable log in permanent mode.
 7. Release the Host write lease and workspace membership/pin/archive
    state. Retain the session-list projection (including the title) while the
    artifact is recoverable in Trash, so Restore can rebuild the original row.
@@ -133,6 +136,15 @@ best-effort and logged rather than misreported as a failed file deletion.
 - Trash is a sibling of the session store by default, not a child of it. The
   Host's project scanner treats directories under the session root as project
   candidates.
+
+The locator and path checks run twice: as a read-only preflight before any live
+Session is stopped or detached, then again under the Host write lease directly
+before the artifact is moved or removed. This prevents an unsupported provider
+or unsafe path from leaving a live Session stopped after a refused request.
+On current handle-based Hosts, only the shipped JSONL artifact layout has a
+verified deletion path. The upstream SQLite provider stores multiple Sessions
+in one shared database and has no per-Session deletion/retention API; never
+unlink its database as a substitute for a Session delete.
 
 ## Trash, restore and purge
 

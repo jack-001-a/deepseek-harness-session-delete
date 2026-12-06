@@ -669,8 +669,9 @@ function trashEntryName(sessionId, slug, attempt) {
 /**
  * The identifying part of a session header.
  *
- * Only the fields that identify the artifact are kept: a title or any
- * message content must never reach the disk through this plugin.
+ * Only identity, workspace and lineage fields are retained in the manifest.
+ * The bounded display title is stored separately for the Trash UI; message
+ * events and unrelated Session header fields are never copied.
  * @param header - the stored session header.
  * @returns the reduced header.
  */
@@ -1345,10 +1346,30 @@ class SessionDeleteService {
         )
       }
 
-      // 3. Children survive their parent: name them so the browser can say so.
+      // 3. Preflight the storage capability before changing live Host state.
+      //    The UI hides this action on unsupported providers, but Remote
+      //    endpoints can still be called directly. Resolve and validate the
+      //    per-session target now so a missing locator, unsafe path or
+      //    unverified handle-backed layout cannot stop/detach a live Session
+      //    before the request is refused. The path is checked again under the
+      //    write lease immediately before the artifact mutation.
+      const preflightArtifact = await this.resolveArtifact(header, sessionId)
+      if (
+        preflightArtifact !== undefined &&
+        typeof ctx.sessionPersistence?.open === 'function' &&
+        preflightArtifact.kind !== 'jsonl'
+      ) {
+        throw new SessionDeleteError(
+          'session-delete/unsupported-store',
+          'sessionDelete: this Host write-handle provider uses an artifact layout this plugin has not verified; nothing was removed',
+          { sessionId, kind: preflightArtifact.kind, reason: 'unverified-host-lease-layout' },
+        )
+      }
+
+      // 4. Children survive their parent: name them so the browser can say so.
       const { ids: children, count: childrenCount } = await this.listChildren(sessionId)
 
-      // 4. Stop what is left, then let a live session leave the stores so its
+      // 5. Stop what is left, then let a live session leave the stores so its
       //    writer closes. The writer itself removes its handle on
       //    `session/disposed`; the removal below retries through that delay.
       await ctx.parallel('workspace/session-stop', { sessionId }).catch(() => {})
@@ -1357,7 +1378,7 @@ class SessionDeleteService {
         this.detach(sessionId)
       }
 
-      // 4b. On handle-based Hosts, wait for the just-detached live writer to
+      // 5b. On handle-based Hosts, wait for the just-detached live writer to
       //     release ownership, then acquire the provider's native write lease.
       //     A competing Harness process cannot append while the artifact moves.
       hostWriteHandle = await this.acquireHostWriteHandle(sessionId, {

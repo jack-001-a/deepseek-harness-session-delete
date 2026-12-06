@@ -959,9 +959,11 @@ test('permanent deletion re-checks projection cache when a disposal checkpoint r
   assert.equal(cache.has(SESSION_ID), false)
 })
 
-test('a store without a locator fails with the unsupported-store code', async () => {
+test('a store without a locator is refused before stopping or detaching a live Session', async () => {
+  const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: tmpdir() } }
   const h = harness({
-    stat: async () => ({ header: { id: SESSION_ID, cwd: tmpdir() } }),
+    live,
+    stat: async () => ({ header: live.header }),
     locate: undefined,
   })
   h.ctx.sessionPersistence.locate = undefined
@@ -969,7 +971,38 @@ test('a store without a locator fails with the unsupported-store code', async ()
     h.service.delete(SESSION_ID),
     (error) => error.code === 'session-delete/unsupported-store',
   )
+  assert.deepEqual(h.calls.stopped, [], 'unsupported storage must not stop live work')
+  assert.deepEqual(h.calls.flushed, [], 'unsupported storage must not flush or change the live Session')
+  assert.deepEqual(h.calls.detached, [], 'unsupported storage must not detach the live Session')
+  assert.deepEqual(h.calls.emitted, [], 'a refused request must not announce Session removal')
 })
+
+test('an unverified handle-backed artifact layout is refused before stopping a live Session', async () => {
+  const store = await makeStore()
+  const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: store.dir } }
+  let openCalls = 0
+  const h = harness({
+    ...storedTarget(store),
+    live,
+    locate: () => ({ kind: 'dir', path: store.dir }),
+    open: async () => {
+      openCalls += 1
+      return { access: 'write', header: live.header, close: async () => {} }
+    },
+  })
+
+  await assert.rejects(h.service.delete(SESSION_ID), (error) => {
+    assert.equal(error.code, 'session-delete/unsupported-store')
+    assert.equal(error.details.reason, 'unverified-host-lease-layout')
+    return true
+  })
+  assert.deepEqual(h.calls.stopped, [], 'unverified storage must not stop live work')
+  assert.deepEqual(h.calls.flushed, [], 'unverified storage must not flush the live Session')
+  assert.deepEqual(h.calls.detached, [], 'unverified storage must not detach the live Session')
+  assert.equal(openCalls, 0, 'the unsupported lease layout must be rejected before acquisition')
+  assert.ok((await stat(store.log)).isFile(), 'the stored artifact must remain untouched')
+})
+
 
 test('an unknown artifact kind is refused and nothing is removed', async () => {
   const store = await makeStore()
