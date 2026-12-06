@@ -6,6 +6,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Validate local workflow action paths instead of exempting them from the supply-chain checker.
+- Reject unsafe npm export paths and require every public export to be covered by the package archive allowlist.
+
 ### Added
 
 - Add unit-tested workflow action reference validation, including immutable SHA checks for directory-qualified actions and safe repository-local action paths.

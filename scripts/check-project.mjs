@@ -10,7 +10,7 @@ import { spawnSync } from 'node:child_process'
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { extname, join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isPinnedActionReference } from './project-contracts.mjs'
+import { isPackageExportIncluded, isPinnedActionReference, isSafePackageExportTarget } from './project-contracts.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
 const sourceRoots = ['index.js', 'client.js', 'scripts', 'test']
@@ -109,11 +109,14 @@ if (manifest) {
   const exports = manifest.exports && typeof manifest.exports === 'object' ? manifest.exports : {}
   if (!Object.keys(exports).length) addFailure('package.json', 'At least one package export must be declared.')
   for (const [name, target] of Object.entries(exports)) {
-    if (typeof target !== 'string' || !target.startsWith('./') || target.includes('../')) {
+    if (!isSafePackageExportTarget(target)) {
       addFailure('package.json', 'Export ' + name + ' must use a safe package-relative file target.')
       continue
     }
-    const probe = target.replace('*', 'en')
+    if (!isPackageExportIncluded(target, packageFiles)) {
+      addFailure('package.json', 'Export ' + name + ' is not covered by the package files allowlist: ' + target + '.')
+    }
+    const probe = target.replaceAll('*', 'en')
     if (!existsSync(join(root, probe.slice(2)))) {
       addFailure('package.json', 'Export ' + name + ' points to a missing file: ' + target + '.')
     }
@@ -154,7 +157,6 @@ for (const file of workflowFiles) {
   const usesPattern = /^\s*uses:\s*([^\s#]+)\s*(?:#.*)?$/gm
   for (const match of source.matchAll(usesPattern)) {
     const reference = match[1]
-    if (reference.startsWith('./')) continue
     if (!isPinnedActionReference(reference)) {
       addFailure(path, 'Use a safe local path or a GitHub Action pinned to a full 40-character commit SHA: ' + reference + '.')
     }

@@ -58,3 +58,45 @@ test('rejects malformed and non-string action references', () => {
     assert.equal(isPinnedActionReference(reference), false)
   }
 })
+
+
+test('accepts safe package-relative exports and simple locale patterns', async () => {
+  const { isSafePackageExportTarget } = await import('../scripts/project-contracts.mjs')
+  for (const target of ['./index.js', './client.js', './locale/*.json', './docs/**/index.js']) {
+    assert.equal(isSafePackageExportTarget(target), true, target)
+  }
+})
+
+test('rejects package export traversal across POSIX and Windows path rules', async () => {
+  const { isSafePackageExportTarget } = await import('../scripts/project-contracts.mjs')
+  for (const target of [
+    '../outside.js',
+    './foo/../outside.js',
+    './foo/../../outside.js',
+    '.\\.github\\private.js',
+    './foo\\..\\outside.js',
+    'C:\\private\\file.js',
+    '/etc/passwd',
+    './node_modules/pkg/index.js',
+    './locale/%2e%2e/secret.json',
+    './locale/%2fsecret.json',
+    './locale//en.json',
+    './locale/./en.json',
+    './locale/**/nested/*.json',
+    './locale/en.json?raw',
+    './locale/en.json#fragment',
+    './locale/en\\0.json',
+  ]) {
+    assert.equal(isSafePackageExportTarget(target), false, target)
+  }
+})
+
+test('requires exported files to be covered by the npm files allowlist', async () => {
+  const { isPackageExportIncluded } = await import('../scripts/project-contracts.mjs')
+  assert.equal(isPackageExportIncluded('./index.js', ['index.js', 'client.js']), true)
+  assert.equal(isPackageExportIncluded('./locale/*.json', ['locale/*.json']), true)
+  assert.equal(isPackageExportIncluded('./docs/api.md', ['docs/**']), true)
+  assert.equal(isPackageExportIncluded('./index.js', ['client.js', 'docs/**']), false)
+  assert.equal(isPackageExportIncluded('./private.js', ['docs/**']), false)
+  assert.equal(isPackageExportIncluded('../outside.js', ['../**']), false)
+})

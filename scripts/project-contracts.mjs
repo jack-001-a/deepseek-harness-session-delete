@@ -33,3 +33,64 @@ export function isPinnedActionReference(reference) {
 
   return REMOTE_ACTION_REFERENCE.test(reference)
 }
+
+
+/**
+ * Whether a package export target is confined to the package root.
+ *
+ * Targets follow Node's package-exports relative-path convention. Encoded
+ * separators, encoded traversal, control characters, backslashes, empty
+ * segments, node_modules segments and multiple pattern wildcards are rejected
+ * to avoid platform-dependent or ambiguous path interpretation.
+ *
+ * @param {unknown} target - the value from package.json exports.
+ * @returns {boolean} whether the target is a safe package-relative path.
+ */
+export function isSafePackageExportTarget(target) {
+  if (typeof target !== 'string' || !target.startsWith('./') || /[\s\\%?#\0-\x1f\x7f]/.test(target)) {
+    return false
+  }
+
+  const segments = target.slice(2).split('/')
+  if (segments.length === 0 || segments.some((segment) =>
+    segment.length === 0 || segment === '.' || segment === '..' || segment === 'node_modules',
+  )) {
+    return false
+  }
+
+  let wildcardCount = 0
+  for (const segment of segments) {
+    for (const character of segment) {
+      if (character === '*') wildcardCount += 1
+    }
+  }
+  return wildcardCount <= 1
+}
+
+/**
+ * Whether npm's files allowlist includes a package export target.
+ *
+ * Exact patterns and directory-recursive patterns (for example docs/**)
+ * are supported. Package export wildcards are matched only by an identical
+ * allowlist pattern or a recursive parent directory.
+ *
+ * @param {unknown} target - a validated package export target.
+ * @param {unknown} packageFiles - the package.json files allowlist.
+ * @returns {boolean} whether the export is included in the npm archive.
+ */
+export function isPackageExportIncluded(target, packageFiles) {
+  if (!isSafePackageExportTarget(target) || !Array.isArray(packageFiles)) return false
+  const exportPath = target.slice(2)
+
+  return packageFiles.some((pattern) => {
+    if (typeof pattern !== 'string' || pattern.length === 0) return false
+    const normalized = pattern.replace(/^\\.\\//, '')
+    if (normalized === exportPath) return true
+    if (normalized.endsWith('/**')) {
+      const directory = normalized.slice(0, -3)
+      return exportPath.startsWith(directory + '/')
+    }
+    if (normalized.endsWith('/')) return exportPath.startsWith(normalized)
+    return false
+  })
+}
