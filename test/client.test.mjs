@@ -730,6 +730,65 @@ test('the Trash manager restores all selected visible entries in order', async (
   assert.match(trashManagerText(form), /Trash is empty/)
 })
 
+
+test('bulk restore keeps partial reattachments selected so they can be finished', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  let restoreAttempts = 0
+  let finished = false
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    listTrash: async () => ({
+      entries: finished ? [] : [{
+        trashId: 'trash-a',
+        sessionId: 'session-a',
+        restoreState: restoreAttempts > 0 ? 'accounting-pending' : undefined,
+      }],
+    }),
+    restoreSession: async (sessionId) => {
+      restoreAttempts += 1
+      if (restoreAttempts === 1) {
+        return { sessionId, restored: true, reattached: false, needsRestart: true }
+      }
+      finished = true
+      return { sessionId, restored: true, reattached: true }
+    },
+  })
+  await settle()
+
+  let selectVisible
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Select visible') selectVisible = node
+  })
+  assert.ok(selectVisible)
+  selectVisible.props.onChange({ target: { checked: true } })
+  await settle()
+
+  let restoreSelected
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Restore selected (1)') restoreSelected = node
+  })
+  assert.ok(restoreSelected)
+  restoreSelected.props.onClick()
+  await settle()
+
+  assert.match(trashManagerText(form), /need a Harness restart/)
+  assert.match(trashManagerText(form), /1 selected/)
+
+  restoreSelected = undefined
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Restore selected (1)') restoreSelected = node
+  })
+  assert.ok(restoreSelected, 'partial restore remains selected for a retry')
+  restoreSelected.props.onClick()
+  await settle()
+
+  assert.equal(restoreAttempts, 2)
+  assert.match(trashManagerText(form), /1 conversations restored/)
+  assert.match(trashManagerText(form), /Trash is empty/)
+})
+
 test('bulk permanent deletion needs a separate final confirmation', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
