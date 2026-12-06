@@ -689,6 +689,134 @@ test('the Trash manager restores an entry and reloads its listing', async () => 
   assert.match(trashManagerText(form), /Trash is empty/)
 })
 
+
+test('the Trash manager restores all selected visible entries in order', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  const restored = []
+  const entries = [
+    { trashId: 'trash-a', sessionId: 'session-a', deletedAt: '2026-11-25T10:00:00.000Z' },
+    { trashId: 'trash-b', sessionId: 'session-b', deletedAt: '2026-11-25T11:00:00.000Z' },
+  ]
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    listTrash: async () => ({ entries: entries.filter((entry) => !restored.includes(entry.sessionId)) }),
+    restoreSession: async (sessionId) => {
+      restored.push(sessionId)
+      return { sessionId, restored: true, reattached: true }
+    },
+  })
+  await settle()
+
+  let selectVisible
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Select visible') selectVisible = node
+  })
+  assert.ok(selectVisible)
+  selectVisible.props.onChange({ target: { checked: true } })
+  await settle()
+
+  let restoreSelected
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Restore selected (2)') restoreSelected = node
+  })
+  assert.ok(restoreSelected)
+  restoreSelected.props.onClick()
+  await settle()
+
+  assert.deepEqual(restored, ['session-a', 'session-b'])
+  assert.match(trashManagerText(form), /2 conversations restored/)
+  assert.match(trashManagerText(form), /Trash is empty/)
+})
+
+test('bulk permanent deletion needs a separate final confirmation', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  const purged = []
+  const entry = { trashId: 'trash-a', sessionId: 'session-a', deletedAt: '2026-11-25T10:00:00.000Z' }
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    listTrash: async () => ({ entries: purged.length > 0 ? [] : [entry] }),
+    purgeSession: async (sessionId) => {
+      purged.push(sessionId)
+      return { sessionId, purged: true }
+    },
+  })
+  await settle()
+
+  let selectVisible
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Select visible') selectVisible = node
+  })
+  assert.ok(selectVisible)
+  selectVisible.props.onChange({ target: { checked: true } })
+  await settle()
+
+  let purgeSelected
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Permanently delete selected (1)') purgeSelected = node
+  })
+  assert.ok(purgeSelected)
+  purgeSelected.props.onClick()
+  await settle()
+
+  assert.deepEqual(purged, [], 'the first bulk-delete action only opens the confirmation')
+  assert.match(trashManagerText(form), /Permanently delete 1 selected conversations/)
+  let confirm
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Permanently delete 1') confirm = node
+  })
+  assert.ok(confirm)
+  confirm.props.onClick()
+  await settle()
+
+  assert.deepEqual(purged, ['session-a'])
+  assert.match(trashManagerText(form), /1 conversations permanently deleted/)
+})
+
+test('bulk restore does not issue duplicate Host mutations for rapid repeated clicks', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  let attempts = 0
+  let resolveRestore
+  const pendingRestore = new Promise((resolve) => { resolveRestore = resolve })
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    listTrash: async () => ({ entries: [
+      { trashId: 'trash-a', sessionId: 'session-a', deletedAt: '2026-11-25T10:00:00.000Z' },
+    ] }),
+    restoreSession: () => {
+      attempts += 1
+      return pendingRestore
+    },
+  })
+  await settle()
+
+  let selectVisible
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Select visible') selectVisible = node
+  })
+  assert.ok(selectVisible)
+  selectVisible.props.onChange({ target: { checked: true } })
+  await settle()
+
+  let restoreSelected
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Restore selected (1)') restoreSelected = node
+  })
+  assert.ok(restoreSelected)
+  restoreSelected.props.onClick()
+  restoreSelected.props.onClick()
+  await settle()
+  assert.equal(attempts, 1)
+
+  resolveRestore({ sessionId: 'session-a', restored: true, reattached: true })
+  await settle()
+})
+
 test('permanent purge in the Trash manager needs only one explicit confirmation click', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)

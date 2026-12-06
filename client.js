@@ -142,6 +142,18 @@ window.__ModuleLoader__.load({
       'trash.pendingRestore': 'Files are already restored; finish the workspace reattachment.',
       'trash.loadFailed': 'The Trash could not be loaded. Try refreshing.',
       'trash.actionFailed': 'The Trash action could not be completed.',
+      'trash.selectVisible': 'Select visible',
+      'trash.selectEntry': 'Select {title}',
+      'trash.selected': '{count} selected',
+      'trash.restoreSelected': 'Restore selected ({count})',
+      'trash.purgeSelected': 'Permanently delete selected ({count})',
+      'trash.bulkConfirmHint': 'Permanently delete {count} selected conversations? This cannot be undone.',
+      'trash.bulkConfirm': 'Permanently delete {count}',
+      'trash.bulkProgress': 'Processed {completed} of {total}…',
+      'trash.bulkRestored': '{count} conversations restored.',
+      'trash.bulkRestoredPartial': '{count} conversations restored; {partial} need a Harness restart to finish workspace reattachment.',
+      'trash.bulkPurged': '{count} conversations permanently deleted.',
+      'trash.bulkPartial': '{completed} completed; {failed} failed. Failed entries remain available for retry.',
       'dialog.restore': 'Restore',
       'dialog.purge': 'Delete permanently',
       'dialog.restoring': 'Restoring…',
@@ -221,6 +233,18 @@ window.__ModuleLoader__.load({
       'trash.pendingRestore': '文件已恢复；请再次执行恢复以完成工作区挂接。',
       'trash.loadFailed': '无法加载回收站，请重试刷新。',
       'trash.actionFailed': '回收站操作未能完成。',
+      'trash.selectVisible': '选择当前显示项',
+      'trash.selectEntry': '选择 {title}',
+      'trash.selected': '已选择 {count} 项',
+      'trash.restoreSelected': '恢复所选项（{count}）',
+      'trash.purgeSelected': '永久删除所选项（{count}）',
+      'trash.bulkConfirmHint': '确定永久删除所选的 {count} 个对话吗？此操作无法撤销。',
+      'trash.bulkConfirm': '确认永久删除 {count} 项',
+      'trash.bulkProgress': '已处理 {completed}/{total} 项…',
+      'trash.bulkRestored': '已恢复 {count} 个对话。',
+      'trash.bulkRestoredPartial': '已恢复 {count} 个对话，其中 {partial} 个需要重启 Harness 才能完成工作区挂接。',
+      'trash.bulkPurged': '已永久删除 {count} 个对话。',
+      'trash.bulkPartial': '成功完成 {completed} 项，{failed} 项失败。失败的条目会保留以便重试。',
       'dialog.restore': '恢复',
       'dialog.purge': '永久删除',
       'dialog.restoring': '正在恢复…',
@@ -385,6 +409,18 @@ window.__ModuleLoader__.load({
   align-items: center;
   gap: 8px;
   margin-bottom: 10px;
+}
+.dshSessionDelete_trashBulkToolbar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
+  margin: 0 0 12px;
+}
+.dshSessionDelete_trashSelection {
+  display: inline-flex; align-items: center; gap: 6px;
+  color: var(--dsw-alias-label-secondary); font-size: 12px;
+}
+.dshSessionDelete_trashSelectionCount {
+  color: var(--dsw-alias-label-secondary); font-size: 12px;
+  margin-right: auto;
 }
 .dshSessionDelete_trashSearch {
   box-sizing: border-box;
@@ -1750,6 +1786,10 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = React.useState('')
       const [busySessionId, setBusySessionId] = React.useState(undefined)
       const [confirmSessionId, setConfirmSessionId] = React.useState(undefined)
+      const [selectedSessionIds, setSelectedSessionIds] = React.useState([])
+      const [confirmBulkPurge, setConfirmBulkPurge] = React.useState(false)
+      const [bulkBusy, setBulkBusy] = React.useState(false)
+      const [bulkProgress, setBulkProgress] = React.useState(undefined)
       // State commits on a later render. Lock synchronously so two clicks in
       // the same event turn cannot dispatch duplicate Restore/Purge mutations.
       const actionInFlightRef = React.useRef(false)
@@ -1764,6 +1804,9 @@ window.__ModuleLoader__.load({
               throw new Error('sessionDelete/listTrash returned an invalid entry list')
             }
             setEntries(result.entries)
+            setSelectedSessionIds((current) => current.filter((sessionId) =>
+              result.entries.some((entry) => entry.sessionId === sessionId),
+            ))
             updateTrashCount(result.entries.length)
           })
           .catch((failure) => {
@@ -1786,7 +1829,7 @@ window.__ModuleLoader__.load({
       }, [])
 
       const close = () => {
-        if (actionInFlightRef.current || busySessionId !== undefined) return
+        if (actionInFlightRef.current || busySessionId !== undefined || bulkBusy) return
         restoreFocus(opener)
         settleTrashManager()
       }
@@ -1846,13 +1889,84 @@ window.__ModuleLoader__.load({
           })
       }
 
+      const runBulkAction = (kind) => {
+        if (actionInFlightRef.current) return
+        const targets = kind === 'purge'
+          ? selectedEntries.filter((entry) => entry.restoreState !== 'accounting-pending')
+          : selectedEntries
+        if (targets.length === 0) return
+        if (kind === 'purge' && !confirmBulkPurge) {
+          setConfirmBulkPurge(true)
+          setActionError(undefined)
+          return
+        }
+
+        actionInFlightRef.current = true
+        setBulkBusy(true)
+        setBulkProgress({ completed: 0, total: targets.length })
+        setActionError(undefined)
+        setNotice(undefined)
+        Promise.resolve()
+          .then(async () => {
+            const succeeded = []
+            let failed = 0
+            let partialRestores = 0
+            for (let index = 0; index < targets.length; index += 1) {
+              const entry = targets[index]
+              try {
+                const outcome = kind === 'restore'
+                  ? await restoreSession(entry.sessionId)
+                  : await purgeSession(entry.sessionId)
+                const completed = kind === 'restore'
+                  ? outcome?.restored === true
+                  : outcome?.purged === true
+                if (completed) {
+                  succeeded.push(entry.sessionId)
+                  if (kind === 'restore' && (outcome.needsRestart === true || outcome.reattached === false)) {
+                    partialRestores += 1
+                  }
+                } else {
+                  failed += 1
+                }
+              } catch {
+                failed += 1
+              }
+              setBulkProgress({ completed: index + 1, total: targets.length })
+            }
+
+            setSelectedSessionIds((current) => current.filter((sessionId) => !succeeded.includes(sessionId)))
+            setConfirmBulkPurge(false)
+            if (failed > 0) {
+              setActionError(t('trash.bulkPartial', { completed: succeeded.length, failed }))
+            } else if (kind === 'restore' && partialRestores > 0) {
+              setNotice(t('trash.bulkRestoredPartial', { count: succeeded.length, partial: partialRestores }))
+            } else {
+              setNotice(t(kind === 'restore' ? 'trash.bulkRestored' : 'trash.bulkPurged', { count: succeeded.length }))
+            }
+            return refresh()
+          })
+          .catch((failure) => {
+            setActionError(describeActionFailure(t, failure, 'trash.actionFailed'))
+          })
+          .finally(() => {
+            actionInFlightRef.current = false
+            setBulkBusy(false)
+            setBulkProgress(undefined)
+          })
+      }
+
       const normalizedQuery = query.trim().toLocaleLowerCase()
       const visibleEntries = entries.filter((entry) => {
         const name = typeof entry.displayTitle === 'string' ? entry.displayTitle : ''
         const id = typeof entry.sessionId === 'string' ? entry.sessionId : ''
         return name.toLocaleLowerCase().includes(normalizedQuery) || id.toLocaleLowerCase().includes(normalizedQuery)
       })
-      const busy = loading || busySessionId !== undefined
+      const selectedIdSet = new Set(selectedSessionIds)
+      const selectedEntries = entries.filter((entry) => selectedIdSet.has(entry.sessionId))
+      const eligibleSelectedEntries = selectedEntries.filter((entry) => entry.restoreState !== 'accounting-pending')
+      const visibleIds = new Set(visibleEntries.map((entry) => entry.sessionId))
+      const allVisibleSelected = visibleEntries.length > 0 && visibleEntries.every((entry) => selectedIdSet.has(entry.sessionId))
+      const busy = loading || busySessionId !== undefined || bulkBusy
       const body = []
       body.push(
         h(
@@ -1865,7 +1979,11 @@ window.__ModuleLoader__.load({
             'aria-label': t('trash.search'),
             value: query,
             disabled: loading,
-            onChange: (event) => setQuery(event.target.value),
+            onChange: (event) => {
+              setQuery(event.target.value)
+              setSelectedSessionIds([])
+              setConfirmBulkPurge(false)
+            },
           }),
           h(adapter.Button, {
             type: 'button',
@@ -1876,6 +1994,81 @@ window.__ModuleLoader__.load({
           }, t('trash.refresh')),
         ),
       )
+      if (!loading && entries.length > 0) {
+        const bulkControls = []
+        if (selectedEntries.length > 0) {
+          bulkControls.push(h(adapter.Button, {
+            key: 'restoreSelected',
+            type: 'button',
+            variant: 'outline',
+            size: 'small',
+            disabled: busy,
+            onClick: () => runBulkAction('restore'),
+          }, t('trash.restoreSelected', { count: selectedEntries.length })))
+          if (eligibleSelectedEntries.length > 0 && !confirmBulkPurge) {
+            bulkControls.push(h(adapter.Button, {
+              key: 'purgeSelected',
+              type: 'button',
+              variant: 'outline',
+              size: 'small',
+              className: 'dshSessionDelete_deleteAction',
+              disabled: busy,
+              onClick: () => {
+                setConfirmBulkPurge(true)
+                setActionError(undefined)
+              },
+            }, t('trash.purgeSelected', { count: eligibleSelectedEntries.length })))
+          }
+          if (confirmBulkPurge && eligibleSelectedEntries.length > 0) {
+            bulkControls.push(h('div', {
+              key: 'confirmBulkPurge',
+              className: 'dshSessionDelete_trashConfirm',
+            },
+            h('div', { className: 'dshSessionDelete_warning' }, t('trash.bulkConfirmHint', { count: eligibleSelectedEntries.length })),
+            h('div', { className: 'dshSessionDelete_trashActions' },
+              h(adapter.Button, {
+                type: 'button',
+                variant: 'outline',
+                size: 'small',
+                disabled: busy,
+                onClick: () => setConfirmBulkPurge(false),
+              }, t('trash.cancel')),
+              h(adapter.Button, {
+                type: 'button',
+                variant: 'outline',
+                size: 'small',
+                className: 'dshSessionDelete_deleteAction--permanent',
+                disabled: busy,
+                onClick: () => runBulkAction('purge'),
+              }, t('trash.bulkConfirm', { count: eligibleSelectedEntries.length })),
+            )))
+          }
+        }
+        body.push(h('div', { className: 'dshSessionDelete_trashBulkToolbar', key: 'bulkToolbar' },
+          h('label', { className: 'dshSessionDelete_trashSelection' },
+            h('input', {
+              type: 'checkbox',
+              className: 'dshSessionDelete_fileCheckbox',
+              checked: allVisibleSelected,
+              disabled: busy || visibleEntries.length === 0,
+              'aria-label': t('trash.selectVisible'),
+              onChange: (event) => {
+                const checked = event.target.checked
+                setSelectedSessionIds((current) => checked
+                  ? [...new Set([...current, ...visibleIds])]
+                  : current.filter((sessionId) => !visibleIds.has(sessionId)))
+                setConfirmBulkPurge(false)
+              },
+            }),
+            h('span', null, t('trash.selectVisible')),
+          ),
+          h('span', { className: 'dshSessionDelete_trashSelectionCount' }, t('trash.selected', { count: selectedEntries.length })),
+          bulkControls,
+          bulkProgress !== undefined
+            ? h('span', { className: 'dshSessionDelete_trashManagerStatus', role: 'status' }, t('trash.bulkProgress', bulkProgress))
+            : null,
+        ))
+      }
       if (loading) {
         body.push(h('div', { role: 'status', className: 'dshSessionDelete_trashManagerStatus', key: 'loading' }, t('trash.loading')))
       } else if (loadError !== undefined) {
@@ -1950,6 +2143,23 @@ window.__ModuleLoader__.load({
                 h(
                   'div',
                   { className: 'dshSessionDelete_trashItemHeader' },
+                  h('input', {
+                    type: 'checkbox',
+                    className: 'dshSessionDelete_fileCheckbox',
+                    checked: selectedIdSet.has(entry.sessionId),
+                    disabled: busy,
+                    'aria-label': t('trash.selectEntry', {
+                      title: typeof entry.displayTitle === 'string' && entry.displayTitle.length > 0
+                        ? entry.displayTitle
+                        : entry.sessionId,
+                    }),
+                    onChange: (event) => {
+                      setSelectedSessionIds((current) => event.target.checked
+                        ? [...new Set([...current, entry.sessionId])]
+                        : current.filter((sessionId) => sessionId !== entry.sessionId))
+                      setConfirmBulkPurge(false)
+                    },
+                  }),
                   h('div', {
                     className: 'dshSessionDelete_trashTitle',
                     title: typeof entry.displayTitle === 'string' && entry.displayTitle.length > 0

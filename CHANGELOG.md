@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## Unreleased
 
+### Added
+
+- Add searchable Trash bulk selection, ordered batch restore, and separately confirmed batch permanent deletion with per-entry failure retention and progress feedback.
+
 ### Changed
 
 - Replace the default-checked, unsupported file-cleanup control with a clear file-retention notice. Chat deletion now proceeds without requiring users to disable an unavailable capability; a Host-advertised safe cleanup option remains opt-in.
