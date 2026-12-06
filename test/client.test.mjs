@@ -647,6 +647,66 @@ test('the Trash manager has modal semantics, traps keyboard focus, and closes on
   assert.equal(openerFocused, 1, 'closing returns focus to the sidebar opener')
 })
 
+test('Escape cannot close the Trash manager while a Host restore is in flight', async () => {
+  const { plugin, React } = await loadPlugin({ primitives: false })
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  let resolveRestore
+  let restored = false
+  let closed = 0
+  let openerFocused = 0
+  const opener = { focus: () => { openerFocused += 1 } }
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    trashOpener: opener,
+    settleTrashManager: () => { closed += 1 },
+    listTrash: async () => ({
+      entries: restored ? [] : [{ trashId: 'trash-a', sessionId: 'session-a' }],
+    }),
+    restoreSession: () => new Promise((resolve) => {
+      resolveRestore = () => {
+        restored = true
+        resolve({ sessionId: 'session-a', restored: true, reattached: true })
+      }
+    }),
+  })
+  await settle()
+
+  let restoreButton
+  walk(form.tree, (node) => {
+    if (restoreButton === undefined && node.type === 'button' && text(node) === 'Restore') restoreButton = node
+  })
+  assert.ok(restoreButton)
+  restoreButton.props.onClick()
+  await settle()
+
+  const busyDialog = findByRole(form, 'dialog')
+  assert.ok(busyDialog)
+  let prevented = false
+  let stopped = false
+  busyDialog.props.onKeyDown({
+    key: 'Escape',
+    preventDefault: () => { prevented = true },
+    stopPropagation: () => { stopped = true },
+  })
+  assert.equal(prevented, true)
+  assert.equal(stopped, true)
+  assert.equal(closed, 0, 'Escape must not dismiss the manager while the Host mutation is in flight')
+  assert.equal(openerFocused, 0)
+
+  resolveRestore()
+  await settle()
+
+  const idleDialog = findByRole(form, 'dialog')
+  idleDialog.props.onKeyDown({
+    key: 'Escape',
+    preventDefault: () => {},
+    stopPropagation: () => {},
+  })
+  assert.equal(closed, 1, 'Escape closes the manager after the Host mutation settles')
+  assert.equal(openerFocused, 1, 'focus returns to the sidebar opener after the safe close')
+})
+
 test('the Trash manager lists sessions without exposing filesystem paths', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
