@@ -958,7 +958,7 @@ test('trash mode offers a reversible action and names the retention window', asy
   const dialog = dialogElement(form)
   assert.match(dialog.props.title, /Trash/)
   assert.match(text(dialog.props.description), /7 days/)
-  assert.match(text(findByType(form, 'label')), /delete files uploaded or created.*chat/i)
+  assert.match(text(findByType(form, 'label')), /Also remove files the Host verifies are no longer used/i)
   const [cancel, confirm, deleteChat] = footerButtons(form)
   assert.equal(text(cancel), 'Cancel')
   assert.equal(text(confirm), 'Move to Trash')
@@ -1014,7 +1014,13 @@ test('deletion keeps chat files and does not require an unsupported cleanup togg
     if (node.type === 'input' && node.props?.type === 'checkbox') checkboxes.push(node)
   })
   assert.equal(checkboxes.length, 0, 'unsupported file cleanup must not be offered')
-  assert.match(text(form.tree), /Uploaded attachments and workspace files will be kept/i)
+  const retentionNote = findByRole(form, 'note')
+  assert.ok(retentionNote, 'the file-retention explanation must be visible')
+  assert.equal(retentionNote.props.className, 'dshSessionDelete_fileWarning')
+  assert.equal(
+    dictionaries[NS].en['dialog.filesRetained'],
+    'Uploaded attachments and workspace files will be kept. Safe cleanup is not available in this Host.',
+  )
 
   footerButtons(form)[1].props.onClick()
   await settle()
@@ -1032,7 +1038,12 @@ test('permanent mode matches the one-step reference confirmation card', async ()
   const dialog = dialogElement(form)
   assert.equal(dialog.props.title, 'Delete chat?')
   assert.match(text(dialog.props.description), /This action cannot be undone/)
-  assert.match(text(findByRole(form, 'note')), /Uploaded attachments and workspace files will be kept/i)
+  const retentionNote = findByRole(form, 'note')
+  assert.ok(retentionNote, 'the file-retention explanation must be visible')
+  assert.equal(
+    dictionaries[NS].en['dialog.filesRetained'],
+    'Uploaded attachments and workspace files will be kept. Safe cleanup is not available in this Host.',
+  )
   const [cancel, confirm] = footerButtons(form)
   assert.equal(text(cancel), 'Cancel')
   assert.equal(text(confirm), 'Delete chat')
