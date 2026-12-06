@@ -648,7 +648,7 @@ test('the Trash manager has modal semantics, traps keyboard focus, and closes on
 })
 
 test('Escape cannot close the Trash manager while a Host restore is in flight', async () => {
-  const { plugin, React } = await loadPlugin({ primitives: false })
+  const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
   let resolveRestore
   let restored = false
@@ -674,7 +674,7 @@ test('Escape cannot close the Trash manager while a Host restore is in flight', 
 
   let restoreButton
   walk(form.tree, (node) => {
-    if (restoreButton === undefined && node.type === 'button' && text(node) === 'Restore') restoreButton = node
+    if (restoreButton === undefined && node.type === 'Button' && text(node) === 'Restore') restoreButton = node
   })
   assert.ok(restoreButton)
   restoreButton.props.onClick()
