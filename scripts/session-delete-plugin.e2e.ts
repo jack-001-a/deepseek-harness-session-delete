@@ -272,7 +272,7 @@ it('deletes from the real session menu, then restores through the real Trash man
     await expectVisible(openTrash)
     await openTrash.click()
 
-    const trashPage = page.getByRole('main', { name: 'Trash', exact: true })
+    const trashPage = page.getByRole('dialog', { name: 'Trash', exact: true })
     await expectVisible(trashPage)
     const trashRow = trashPage.getByRole('listitem').filter({ hasText: sessionTitle })
     await expectVisible(trashRow)
