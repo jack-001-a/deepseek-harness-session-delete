@@ -209,8 +209,9 @@ outside its guarantee.
 
 Setting `mode: permanent` in the plugin config removes the intermediate Trash
 step and deletes outright. The dialog presents the conversation title and an
-explicit destructive action; the final click is the confirmation. The checked
-file-retention row also makes clear that attachments and workspace files remain.
+explicit destructive action; the final click is the confirmation. When safe
+file cleanup is unavailable, an informational retention note makes clear that
+attachments and workspace files remain.
 
 ## What exactly is removed
 
