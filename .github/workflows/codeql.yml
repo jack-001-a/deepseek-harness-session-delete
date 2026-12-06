@@ -39,6 +39,7 @@ jobs:
         with:
           languages: javascript-typescript
           build-mode: none
+          queries: security-extended
 
       - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@915412ff23e8b7659517e607487dbeae018f2934

@@ -19,6 +19,8 @@ Run the dependency-free checks:
 
 `npm run check` also validates package entry points and published assets, English/Chinese package metadata parity, explicit GitHub Actions permissions, and full-commit-SHA pinning for external workflow actions.
 
+The project uses ESM and node:test. The workflow-reference policy predicates are independently covered by `test/project-contracts.test.mjs` so changes to supply-chain checks are regression-tested.
+
 The project uses ESM and node:test. Node browser-component tests load the
 actual client.js registration and dialog code with a minimal React stand-in.
 Host-side tests exercise the real service against temporary directories and

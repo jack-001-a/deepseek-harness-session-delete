@@ -8,6 +8,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Add unit-tested workflow action reference validation, including immutable SHA checks for directory-qualified actions and safe repository-local action paths.
+- Expand CodeQL analysis to the security-extended query suite.
+
+### Added
+
 - Extend dependency-free checks to validate package exports and published files, English/Chinese metadata parity, explicit workflow permissions, and full-SHA pinning for external GitHub Actions.
 
 ### Fixed
