@@ -207,10 +207,13 @@ it('deletes from the real session menu, then restores through the real Trash man
 
     let dialog = deleteDialog(page)
     await expectDialogTitle(dialog, 'Move chat to Trash?')
-    const initialFileCheckbox = dialog.getByRole('checkbox', {
-      name: 'Also delete files uploaded or created in this chat',
-    })
-    await expect.poll(() => initialFileCheckbox.isChecked()).toBe(true)
+    const initialFileCheckboxes = dialog.getByRole('checkbox')
+    await expect.poll(() => initialFileCheckboxes.count()).toBe(0)
+    const initialRetentionNote = dialog.locator('.dshSessionDelete_fileWarning')
+    await expectVisible(initialRetentionNote)
+    expect(await initialRetentionNote.textContent()).toContain(
+      'Uploaded attachments and workspace files will be kept',
+    )
     expect(await dialog.getAttribute('aria-modal')).toBe('true')
     const labelledBy = await dialog.getAttribute('aria-labelledby')
     const describedBy = (await dialog.getAttribute('aria-describedby'))?.split(/\s+/).filter(Boolean) ?? []
@@ -221,7 +224,7 @@ it('deletes from the real session menu, then restores through the real Trash man
       describedBy.map(id => page.locator('[id="' + id + '"]').textContent()),
     )).join('\n')
     expect(descriptionText).toContain('7 days')
-    expect(descriptionText).toContain('cannot safely delete chat files')
+    expect(descriptionText).toContain('Uploaded attachments and workspace files will be kept')
     stage = 'verifying that cancelling leaves the session untouched'
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expectCount(dialog, 0)
@@ -239,14 +242,15 @@ it('deletes from the real session menu, then restores through the real Trash man
 
     dialog = deleteDialog(page)
     await expectDialogTitle(dialog, 'Move chat to Trash?')
-    const fileCheckbox = dialog.getByRole('checkbox', {
-      name: 'Also delete files uploaded or created in this chat',
-    })
-    await expect.poll(() => fileCheckbox.isChecked()).toBe(true)
-    // This pinned Host has no reference-aware attachment garbage collector.
-    // Exercise the supported conversation-only path without bypassing the guard.
-    await fileCheckbox.uncheck()
-    await expect.poll(() => fileCheckbox.isChecked()).toBe(false)
+    const fileCheckboxes = dialog.getByRole('checkbox')
+    await expect.poll(() => fileCheckboxes.count()).toBe(0)
+    const retentionNote = dialog.locator('.dshSessionDelete_fileWarning')
+    await expectVisible(retentionNote)
+    expect(await retentionNote.textContent()).toContain(
+      'Uploaded attachments and workspace files will be kept',
+    )
+    // The current Host has no reference-aware attachment collector. The
+    // dialog must clearly retain files and allow chat deletion immediately.
     stage = 'moving the conversation into Trash while retaining uploaded files'
     await dialog.getByRole('button', { name: 'Move to Trash', exact: true }).click()
     await expectVisible(dialog.getByRole('status').filter({
