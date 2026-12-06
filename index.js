@@ -620,7 +620,9 @@ async function resolveThroughExistingAncestors(rawPath) {
  *
  * A session id is not validated by the Host, so it may contain separators,
  * `..` or NUL. Escaping it the way the store escapes its own path segments
- * keeps a hostile id from naming a directory outside the trash root.
+ * keeps a hostile id from naming a directory outside the trash root. Windows
+ * device basenames also need a prefix: names such as `CON.txt` are reserved
+ * even when an extension is present.
  * @param raw - the string to encode; must not be empty.
  * @returns one filesystem-safe path segment.
  */
@@ -633,7 +635,10 @@ function safeSegment(raw) {
     if (ch !== '~' && /^[A-Za-z0-9._-]$/.test(ch)) out += ch
     else out += `~${raw.charCodeAt(index).toString(16).toUpperCase().padStart(4, '0')}`
   }
-  return out === '' ? '~0000' : out
+  const segment = out === '' ? '~0000' : out
+  return /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\.|$)/i.test(segment)
+    ? `~${segment}`
+    : segment
 }
 
 /**

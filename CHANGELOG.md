@@ -8,6 +8,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Escape Windows-reserved device basenames when deriving Trash directory names, including session IDs with extensions.
 - Validate local workflow action paths instead of exempting them from the supply-chain checker.
 - Reject unsafe npm export paths and require every public export to be covered by the package archive allowlist.
 

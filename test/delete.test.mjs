@@ -581,6 +581,30 @@ test('empty id: rejected as invalid-request without resolving a target', async (
   await assert.rejects(h.service.delete(undefined), (error) => error.code === 'session-delete/invalid-request')
 })
 
+test('Trash names escape Windows device basenames even when session ids include extensions', async (t) => {
+  for (const sessionId of ['CON.txt', 'nul.log', 'COM1.jsonl', 'LPT9.data']) {
+    const store = await makeStore()
+    t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+    const h = harness({
+      root: store.root,
+      stat: async () => ({ header: { id: sessionId, cwd: store.dir } }),
+      locate: () => ({ kind: 'jsonl', path: join(store.dir, 'session.4.jsonl') }),
+    })
+
+    const outcome = await h.service.delete(sessionId)
+
+    assert.equal(outcome.trashed, true, `session ${sessionId} should be movable to Trash`)
+    assert.equal(
+      /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\\.|$)/i.test(outcome.trashId),
+      false,
+      `Trash name ${outcome.trashId} must not use a reserved Windows device basename`,
+    )
+    assert.ok((await stat(join(store.trashRoot, outcome.trashId))).isDirectory())
+    const manifest = JSON.parse(await readFile(join(store.trashRoot, outcome.trashId, 'meta.json'), 'utf8'))
+    assert.equal(manifest.sessionId, sessionId, 'the original Session identity must remain unchanged')
+  }
+})
+
 test('busy session: refuses before any mutation and names the work', async () => {
   const h = harness({
     ...storedTarget(join(tmpdir(), 'never-touched')),
