@@ -2805,6 +2805,57 @@ test('restore preserves both copies when an interrupted destination differs', as
   assert.ok((await stat(trashEntry(store, deleted.trashId))).isDirectory())
 })
 
+test('restore keeps its identity marker when accounting-pending metadata cannot be written', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const registryOptions = { pinned: true, failAttach: true }
+  const registry = accountingRegistry(store, registryOptions)
+  const h = harness({ ...storedTarget(store), registry })
+  const deleted = await h.service.delete(SESSION_ID)
+  const entry = trashEntry(store, deleted.trashId)
+  const realMarkRestorePending = h.service.markRestorePending.bind(h.service)
+  h.service.markRestorePending = async () => false
+
+  const partial = await h.service.restore(SESSION_ID)
+  assert.equal(partial.restored, true)
+  assert.equal(partial.reattached, false)
+  const markerPath = join(entry, '.restoring')
+  const marker = JSON.parse(await readFile(markerPath, 'utf8'))
+  assert.ok(marker.sourceIdentity, 'the durable marker must retain the original artifact identity')
+  assert.equal(marker.target, store.dir)
+
+  const displaced = join(store.base, 'displaced-restored-session')
+  const replacement = join(store.project, 'replacement-session')
+  await rename(store.dir, displaced)
+  await mkdir(replacement)
+  await writeFile(join(replacement, 'session.4.jsonl'), 'replacement sentinel\n')
+  try {
+    await symlink(replacement, store.dir, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch (error) {
+    await rename(displaced, store.dir)
+    if (['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP'].includes(error?.code)) {
+      t.skip('the current platform does not permit directory symbolic links')
+      return
+    }
+    throw error
+  }
+
+  await assert.rejects(
+    h.service.restore(SESSION_ID),
+    (error) => error?.code === 'session-delete/conflict' &&
+      error.details?.reason === 'restore-target-replaced',
+  )
+  assert.ok((await stat(entry)).isDirectory(), 'the retry record must survive a replaced target')
+  assert.ok((await stat(markerPath)).isFile(), 'the identity marker must survive the conflict')
+
+  await rm(store.dir, { recursive: true, force: true })
+  await rename(displaced, store.dir)
+  registryOptions.failAttach = false
+  h.service.markRestorePending = realMarkRestorePending
+  const restored = await h.service.restore(SESSION_ID)
+  assert.equal(restored.reattached, true)
+  await assert.rejects(stat(entry), (error) => error.code === 'ENOENT')
+})
 test('restore accounting retry refuses a replaced target even when the replacement stays inside the store', async (t) => {
   const store = await makeStore()
   t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))

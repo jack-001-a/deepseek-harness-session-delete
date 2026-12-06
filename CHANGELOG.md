@@ -8,6 +8,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Retain the identity-bearing Restore marker when accounting-pending metadata cannot be persisted, preserving safe retries after a partial restore.
 - Pin the restored artifact's filesystem identity in durable recovery metadata, refusing accounting retries after the target is replaced.
 - Treat dangling symbolic links as existing filesystem entries so Trash and Restore preserve them instead of silently skipping them.
 - Escape Windows-reserved device basenames when deriving Trash directory names, including session IDs with extensions.

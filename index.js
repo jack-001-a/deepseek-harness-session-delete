@@ -2949,9 +2949,9 @@ class SessionDeleteService {
         )
       }
     }
-    // Once only the restored copy remains, the marker has served its purpose.
-    // If marker removal is interrupted, the retry still recognizes this state.
-    await rm(restoreMarker, { force: true }).catch(() => {})
+    // Keep the identity-bearing marker until Host accounting is complete.
+    // If the pending manifest cannot be committed, the marker remains the
+    // durable proof that a later retry may trust this restored target.
     // The files are back; from here on every step reports rather than throws.
     // The store is asked for the header again so the reattachment and the
     // browser summary use the real stored header, not only the identifying
@@ -2973,7 +2973,12 @@ class SessionDeleteService {
       // Keep the entry: it no longer holds an artifact, but it is the record a
       // repeated restore needs to finish the reattachment. It is marked so the
       // deletion path does not mistake it for a conversation still in the trash.
-      await this.markRestorePending(entry)
+      const pendingPersisted = await this.markRestorePending(entry)
+      if (pendingPersisted) {
+        // The manifest now carries the destination identity; the marker is
+        // redundant and can be removed. On write failure, keep it for retry.
+        await rm(restoreMarker, { force: true }).catch(() => {})
+      }
       await this.audit('restore', sessionId, true, {
         mode: this.mode,
         partial: true,

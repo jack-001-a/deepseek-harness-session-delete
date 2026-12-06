@@ -66,7 +66,10 @@ states remain preserved.
 Restore-pending metadata is written through an exclusively created temporary
 file and an atomic rename. It records the restored artifact's device/inode and
 object type; an accounting retry refuses to discard the Trash record if the
-original target has since been replaced. A restore marker records the source
+original target has since been replaced. The .restoring marker remains until
+reattachment succeeds or the pending manifest has been durably committed. If
+that manifest write fails, the marker is retained so an in-process retry still
+has the source and destination identities. A restore marker records the source
 identity before a move and, for cross-device copies, records the promoted
 destination identity before removing the source. An unreadable, oversized,
 linked or otherwise unsafe existing manifest is preserved rather than treated
