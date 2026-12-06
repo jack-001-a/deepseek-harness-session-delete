@@ -10,7 +10,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { spawn } from 'node:child_process'
-import { appendFile, link, mkdtemp, mkdir, readFile, readlink, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
+import { appendFile, link, lstat, mkdtemp, mkdir, readFile, readlink, readdir, realpath, rename, rm, stat, symlink, writeFile } from 'node:fs/promises'
 import { hostname, tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -1560,6 +1560,32 @@ test('restore puts the artifact back and empties the trash', async () => {
   await assert.rejects(stat(trashEntry(store, deleted.trashId)), (error) => error.code === 'ENOENT')
   const listed = await h.service.listTrash()
   assert.deepEqual(listed.entries, [])
+})
+
+test('Trash and Restore preserve a dangling file symlink as a filesystem entry', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const target = join(store.project, 'dangling-session-log.jsonl')
+  const missingTarget = join(store.base, 'missing-session-log.jsonl')
+  await symlink(missingTarget, target, 'file')
+
+  const h = harness({
+    root: store.root,
+    stat: async () => ({ header: { id: SESSION_ID, cwd: store.project } }),
+    locate: () => ({ kind: 'file', path: target }),
+  })
+
+  const deleted = await h.service.delete(SESSION_ID)
+  const trashedLink = join(trashEntry(store, deleted.trashId), 'artifact')
+  assert.equal(deleted.trashed, true, 'a dangling symlink is still a stored artifact')
+  assert.equal((await lstat(trashedLink)).isSymbolicLink(), true)
+  assert.equal(await readlink(trashedLink), missingTarget)
+
+  const restored = await h.service.restore(SESSION_ID)
+  assert.equal(restored.restored, true)
+  assert.equal((await lstat(target)).isSymbolicLink(), true)
+  assert.equal(await readlink(target), missingTarget)
+  await assert.rejects(lstat(trashEntry(store, deleted.trashId)), (error) => error.code === 'ENOENT')
 })
 
 test('restoring a session that is not in the trash fails with not-found', async () => {

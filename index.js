@@ -2345,16 +2345,17 @@ class SessionDeleteService {
   }
 
   /**
-   * Whether a path still exists.
+   * Whether a path entry still exists, including a dangling final symlink.
    *
-   * A non-ENOENT failure counts as present: the caller then attempts the
-   * removal and reports its real outcome instead of silently skipping it.
+   * Use lstat rather than stat: a broken symlink is still an artifact that
+   * must be moved, restored or cleaned up as a link. A non-ENOENT failure
+   * counts as present so callers fail closed instead of silently skipping it.
    * @param target - absolute artifact path.
-   * @returns whether the path exists.
+   * @returns whether the path entry exists.
    */
   async pathExists(target) {
     try {
-      await stat(target)
+      await lstat(target)
       return true
     } catch (error) {
       return error?.code === 'ENOENT' ? false : true

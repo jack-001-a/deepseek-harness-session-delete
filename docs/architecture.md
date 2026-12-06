@@ -133,6 +133,7 @@ best-effort and logged rather than misreported as a failed file deletion.
   A symlink that resolves outside the store root is refused.
 - If the persistence provider cannot expose a trusted root, destructive
   operations fail closed.
+- Final-component symbolic links are treated as filesystem entries (including when dangling); path-existence checks use `lstat` rather than following them.
 - Trash is a sibling of the session store by default, not a child of it. The
   Host's project scanner treats directories under the session root as project
   candidates.
