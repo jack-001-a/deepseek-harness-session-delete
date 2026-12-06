@@ -2805,6 +2805,52 @@ test('restore preserves both copies when an interrupted destination differs', as
   assert.ok((await stat(trashEntry(store, deleted.trashId))).isDirectory())
 })
 
+test('restore accounting retry refuses a replaced target even when the replacement stays inside the store', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const registryOptions = { pinned: true, failAttach: true }
+  const registry = accountingRegistry(store, registryOptions)
+  const h = harness({ ...storedTarget(store), registry })
+  const deleted = await h.service.delete(SESSION_ID)
+  const entry = trashEntry(store, deleted.trashId)
+
+  const partial = await h.service.restore(SESSION_ID)
+  assert.equal(partial.reattached, false)
+  const manifest = JSON.parse(await readFile(join(entry, 'meta.json'), 'utf8'))
+  assert.ok(manifest.restoreIdentity, 'the pending manifest must pin the restored artifact identity')
+
+  const displaced = join(store.base, 'displaced-restored-session')
+  const replacement = join(store.project, 'replacement-session')
+  await rename(store.dir, displaced)
+  await mkdir(replacement)
+  await writeFile(join(replacement, 'session.4.jsonl'), 'replacement sentinel\\n')
+  try {
+    await symlink(replacement, store.dir, process.platform === 'win32' ? 'junction' : 'dir')
+  } catch (error) {
+    await rename(displaced, store.dir)
+    if (['EPERM', 'EACCES', 'ENOTSUP', 'EOPNOTSUPP'].includes(error?.code)) {
+      t.skip('the current platform does not permit directory symbolic links')
+      return
+    }
+    throw error
+  }
+
+  await assert.rejects(
+    h.service.restore(SESSION_ID),
+    (error) => error?.code === 'session-delete/conflict' &&
+      error.details?.reason === 'restore-target-replaced',
+  )
+  assert.ok((await stat(entry)).isDirectory(), 'the Trash recovery record must survive the conflict')
+  assert.equal(await readFile(join(displaced, 'session.4.jsonl'), 'utf8'), '{"seq":0}\\n')
+  assert.equal(await readFile(join(replacement, 'session.4.jsonl'), 'utf8'), 'replacement sentinel\\n')
+
+  registryOptions.failAttach = false
+  await rm(store.dir, { recursive: true, force: true })
+  await rename(displaced, store.dir)
+  const restored = await h.service.restore(SESSION_ID)
+  assert.equal(restored.reattached, true)
+  await assert.rejects(stat(entry), (error) => error.code === 'ENOENT')
+})
 test('restore retries after an interrupted partial cross-device copy', async () => {
   const store = await makeStore()
   const h = harness({ ...storedTarget(store) })

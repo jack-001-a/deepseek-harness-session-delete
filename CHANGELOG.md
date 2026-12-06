@@ -8,6 +8,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Pin the restored artifact's filesystem identity in durable recovery metadata, refusing accounting retries after the target is replaced.
 - Treat dangling symbolic links as existing filesystem entries so Trash and Restore preserve them instead of silently skipping them.
 - Escape Windows-reserved device basenames when deriving Trash directory names, including session IDs with extensions.
 - Validate local workflow action paths instead of exempting them from the supply-chain checker.

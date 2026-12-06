@@ -64,10 +64,14 @@ was promoted, recovery discards only the uncommitted Trash entry. Unverifiable
 states remain preserved.
 
 Restore-pending metadata is written through an exclusively created temporary
-file and an atomic rename. An unreadable, oversized, linked or otherwise
-unsafe existing manifest is preserved rather than treated as missing and
-reconstructed. This keeps recovery fail-closed and avoids following a local
-filesystem redirection into unrelated files.
+file and an atomic rename. It records the restored artifact's device/inode and
+object type; an accounting retry refuses to discard the Trash record if the
+original target has since been replaced. A restore marker records the source
+identity before a move and, for cross-device copies, records the promoted
+destination identity before removing the source. An unreadable, oversized,
+linked or otherwise unsafe existing manifest is preserved rather than treated
+as missing and reconstructed. This keeps recovery fail-closed and avoids
+following a local filesystem redirection into unrelated files.
 
 The per-process lock's `.owner.json` metadata is limited to 4 KiB and uses the
 same bounded, descriptor-based reader. An oversized or replaced owner record

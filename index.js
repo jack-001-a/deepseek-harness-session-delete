@@ -341,6 +341,33 @@ async function compareArtifactTrees(left, right, budget, depth = 0) {
 }
 
 
+/** Capture the filesystem identity used to recognize a promoted restore target. */
+function snapshotArtifactIdentity(stats) {
+  const kind = stats.isDirectory() ? 'directory'
+    : stats.isFile() ? 'file'
+      : stats.isSymbolicLink() ? 'symlink'
+        : 'other'
+  return { dev: stats.dev, ino: stats.ino, kind }
+}
+
+/** Whether a path still names the same filesystem object recorded by a restore transaction. */
+function matchesArtifactIdentity(identity, current) {
+  if (
+    identity === null ||
+    typeof identity !== 'object' ||
+    Array.isArray(identity) ||
+    !Number.isFinite(identity.dev) ||
+    !Number.isFinite(identity.ino) ||
+    !['directory', 'file', 'symlink', 'other'].includes(identity.kind)
+  ) return false
+  return identity.dev === current.dev &&
+    identity.ino === current.ino &&
+    identity.kind === (current.isDirectory() ? 'directory'
+      : current.isFile() ? 'file'
+        : current.isSymbolicLink() ? 'symlink'
+          : 'other')
+}
+
 /** Match a recovery source or tombstone to the inode recorded before the copy. */
 function matchesTrashMoveSnapshot(identity, current) {
   return (
@@ -2755,15 +2782,18 @@ class SessionDeleteService {
       }
     }
     const artifact = join(entry.path, ARTIFACT_DIR_NAME)
-    const targetExists = await this.pathExists(target)
+    const targetStat = await lstat(target).catch((error) =>
+      error?.code === 'ENOENT' ? undefined : Promise.reject(error),
+    )
+    const targetExists = targetStat !== undefined
     const artifactExists = await this.pathExists(artifact)
     const restoreMarker = join(entry.path, RESTORING_MARKER_FILE_NAME)
     const restoreInProgress = await this.pathExists(restoreMarker)
     const staging = `${target}${COPY_STAGE_SUFFIX}`
+    let restoreRecord
     if (restoreInProgress) {
-      let record
       try {
-        record = JSON.parse(await readBoundedTransactionFile(restoreMarker, TRASH_MARKER_MAX_BYTES, 'restore marker'))
+        restoreRecord = JSON.parse(await readBoundedTransactionFile(restoreMarker, TRASH_MARKER_MAX_BYTES, 'restore marker'))
       } catch {
         throw new SessionDeleteError(
           'session-delete/io',
@@ -2783,8 +2813,8 @@ class SessionDeleteService {
         }
       }
       if (
-        record?.sessionId !== sessionId ||
-        typeof record.target !== 'string' ||
+        restoreRecord?.sessionId !== sessionId ||
+        typeof restoreRecord.target !== 'string' ||
         !samePath(recordTarget, target)
       ) {
         throw new SessionDeleteError(
@@ -2793,6 +2823,31 @@ class SessionDeleteService {
           { sessionId, path: restoreMarker, reason: 'restore-marker-mismatch' },
         )
       }
+      const expectedTargetIdentity = restoreRecord.promotedIdentity ??
+        (!artifactExists ? restoreRecord.sourceIdentity : undefined)
+      if (
+        targetStat !== undefined &&
+        expectedTargetIdentity !== undefined &&
+        !matchesArtifactIdentity(expectedTargetIdentity, targetStat)
+      ) {
+        throw new SessionDeleteError(
+          'session-delete/conflict',
+          `sessionDelete: the restored target of session "${sessionId}" was replaced; the Trash record was preserved`,
+          { sessionId, path: target, reason: 'restore-target-replaced' },
+        )
+      }
+    }
+    if (
+      targetExists &&
+      entry.restoreState !== undefined &&
+      entry.restoreIdentity !== undefined &&
+      !matchesArtifactIdentity(entry.restoreIdentity, targetStat)
+    ) {
+      throw new SessionDeleteError(
+        'session-delete/conflict',
+        `sessionDelete: the restored target of session "${sessionId}" was replaced; the Trash record was preserved`,
+        { sessionId, path: target, reason: 'restore-target-replaced' },
+      )
     }
     // A completed move can be retried while accounting is pending. A marker
     // distinguishes that state from an unrelated file that occupied target.
@@ -2807,6 +2862,18 @@ class SessionDeleteService {
       }
       // The cross-device copy was promoted before the process stopped. Verify
       // byte-for-byte equality before dropping the trash-side source.
+      if (restoreRecord !== undefined && restoreRecord.promotedIdentity === undefined) {
+        restoreRecord = {
+          ...restoreRecord,
+          promotedIdentity: snapshotArtifactIdentity(targetStat),
+        }
+        await writeAtomicTransactionFile(
+          restoreMarker,
+          JSON.stringify(restoreRecord) + '\n',
+          'restore marker',
+          TRASH_MARKER_MAX_BYTES,
+        )
+      }
       await this.removeWithRetries(artifact, sessionId)
     } else if (targetExists && !alreadyMoved) {
       throw new SessionDeleteError(
@@ -2835,13 +2902,45 @@ class SessionDeleteService {
               { sessionId, path: staging, reason: 'restore-staging-occupied' },
             )
           }
-          await writeFile(restoreMarker, JSON.stringify({ sessionId, target }), { encoding: 'utf8', flag: 'wx' })
+          const sourceStat = await lstat(artifact)
+          restoreRecord = {
+            sessionId,
+            target,
+            sourceIdentity: snapshotArtifactIdentity(sourceStat),
+          }
+          await writeFile(restoreMarker, JSON.stringify(restoreRecord), { encoding: 'utf8', flag: 'wx' })
         } else {
           // A prior process may have stopped during cp(). The marker proves
           // this transaction reserved the staging path before it was created.
           await rm(staging, { recursive: true, force: true })
+          if (restoreRecord.sourceIdentity === undefined) {
+            restoreRecord = {
+              ...restoreRecord,
+              sourceIdentity: snapshotArtifactIdentity(await lstat(artifact)),
+            }
+            await writeAtomicTransactionFile(
+              restoreMarker,
+              JSON.stringify(restoreRecord) + '\n',
+              'restore marker',
+              TRASH_MARKER_MAX_BYTES,
+            )
+          }
         }
-        await this.moveArtifact(artifact, target)
+        await this.moveArtifact(artifact, target, {
+          afterPromote: async (source) => {
+            restoreRecord = {
+              ...restoreRecord,
+              promotedIdentity: snapshotArtifactIdentity(await lstat(target)),
+            }
+            await writeAtomicTransactionFile(
+              restoreMarker,
+              JSON.stringify(restoreRecord) + '\n',
+              'restore marker',
+              TRASH_MARKER_MAX_BYTES,
+            )
+            await this.removeWithRetries(source, sessionId)
+          },
+        })
       } catch (error) {
         throw new SessionDeleteError(
           'session-delete/io',
@@ -2928,12 +3027,27 @@ class SessionDeleteService {
       )
       return false
     }
+    let restoredStat
+    try {
+      restoredStat = await lstat(entry.originalPath)
+    } catch (error) {
+      this[OWNER_SERVICES].logger?.warn(
+        `sessionDelete: the restored artifact of session "${entry.sessionId}" could not be identified: ${String(error)}`,
+      )
+      return false
+    }
     const previous = manifest ?? {
       sessionId: entry.sessionId,
       originalPath: entry.originalPath,
       deletedAt: entry.deletedAt,
     }
-    const next = { ...previous, restoreState: RESTORE_PENDING, restoredAt: new Date().toISOString() }
+    const restoreIdentity = snapshotArtifactIdentity(restoredStat)
+    const next = {
+      ...previous,
+      restoreState: RESTORE_PENDING,
+      restoreIdentity,
+      restoredAt: new Date().toISOString(),
+    }
     try {
       const root = await this.resolveTrashRoot()
       if (root === undefined) throw new Error('The verified trash root is unavailable.')
@@ -3306,6 +3420,9 @@ class SessionDeleteService {
             ? manifest.accounting
             : undefined,
         restoreState: typeof manifest.restoreState === 'string' ? manifest.restoreState : undefined,
+        restoreIdentity:
+          manifest.restoreIdentity !== null && typeof manifest.restoreIdentity === 'object' &&
+          !Array.isArray(manifest.restoreIdentity) ? manifest.restoreIdentity : undefined,
       })
     }
     entries.sort(compareTrashEntries)
