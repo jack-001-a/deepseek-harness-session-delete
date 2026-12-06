@@ -26,7 +26,7 @@ also makes clear that shared attachments and workspace files are retained.
 | Session **row hover** | A trash button beside the shipped archive and pin buttons |
 | **Confirmation dialog** | Uses a compact confirmation card, explains recovery and file-retention behavior, and requires an explicit final click for permanent deletion |
 | **After deletion** | Reports what happened, and offers **Restore** and **Delete permanently** on the same dialog |
-| Sidebar **Trash manager** | A count badge opens the searchable Trash list; restore entries later or permanently delete one after typing its full session ID |
+| Sidebar **Trash manager** | A count badge opens the searchable Trash list; restore entries later or permanently delete one after an explicit confirmation |
 
 Deleting the conversation that is currently open reopens a new session in the
 same workspace; the dialog stays open just long enough to acknowledge the
@@ -42,17 +42,23 @@ may be referenced by more than one conversation, including resumed or forked
 sessions. Removing an object because one conversation was deleted could break
 another conversation.
 
-The checked row in the reference design is therefore informational: it confirms
-that files uploaded or created in the chat are kept. It is not a file-cleanup
-toggle. This plugin still does not unlink attachments or workspace files. The
-plugin now recognizes an
-optional Host callback, `fileUploads.onSessionPermanentlyPurged(sessionId)`,
-which is invoked only after a Session artifact has been irreversibly removed
-(permanent mode, explicit Trash purge, or retention sweep). Moving an artifact
-to Trash and restoring it do not release attachment owners. A callback failure
-is logged as a safe retained-reference leak and does not turn a completed
-artifact deletion into a false failure. The matching Harness provider ledger
-is not present in the inspected Harness baseline, so the callback is a no-op there. Neither repository enables physical attachment garbage collection.
+When the Host does not expose a reference-aware cleanup capability, the
+confirmation dialog displays a retention note instead of a non-functional
+checkbox. Deleting the conversation proceeds normally and leaves attachments
+and workspace files untouched. Only a Host that explicitly advertises safe
+cleanup may show an opt-in checkbox, and that option starts unchecked. This
+plugin never scans directories or infers attachment ownership to decide what
+to unlink.
+
+The plugin recognizes an optional Host callback,
+`fileUploads.onSessionPermanentlyPurged(sessionId)`, which is invoked only
+after a Session artifact has been irreversibly removed (permanent mode,
+explicit Trash purge, or retention sweep). Moving an artifact to Trash and
+restoring it do not release attachment owners. A callback failure is logged
+as a safe retained-reference leak and does not turn a completed artifact
+deletion into a false failure. The matching Harness provider ledger is not
+present in the inspected Harness baseline, so the callback is a no-op there.
+Neither repository enables physical attachment garbage collection.
 See [Attachment lifecycle](docs/attachment-lifecycle.md), the [reference-aware
 GC RFC](docs/attachment-gc-rfc.md), the [Host Attachment Reference API
 Proposal](docs/host-attachment-reference-api-proposal.md), and the [executable
@@ -94,13 +100,14 @@ is gone from the trash, so restoring it again reports `not-found`.
 ### Manage the Trash from the sidebar
 
 Open **Trash** from the sidebar footer (above Settings). Its count reflects the
-Host's current Trash inventory. Search filters by session ID. Each row shows
-only the session ID and deletion time: the Trash manifest intentionally does
-not persist a display title or transcript content, and the Host keeps the
-original filesystem path private rather than sending it to the browser. **Restore** returns the conversation to its
+Host's current Trash inventory. Search matches both the conversation title
+and session ID. Rows show the saved display title when available, falling back
+to the session ID for older entries, together with the deletion time. The Host
+keeps the original filesystem path private rather than sending it to the
+browser. **Restore** returns the conversation to its
 recorded workspace; entries marked `accounting-pending` offer **Finish restore**
-to retry only the workspace reattachment. **Delete permanently** first asks
-you to type the complete session ID exactly. The Trash is available only when
+to retry only the workspace reattachment. **Delete permanently** requires an
+explicit confirmation on the selected row. The Trash is available only when
 the active store supports recoverable deletion. Listing also runs the Host's
 retention sweep, so expired entries may disappear when the manager is opened
 or refreshed.
@@ -483,7 +490,7 @@ npm run test:browser
 
 DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积在磁盘上。这个插件补上了缺失的删除能力，并且按桌面产品的做法来做：**先进回收站，可还原、可彻底删除、有审计记录。**
 
-**新增内容**：会话「…」菜单里的**红色「删除聊天」**、会话行悬停时的垃圾桶按钮，以及一个参考原生桌面体验的确认卡片，显示聊天标题、是否可恢复和文件保留状态；永久删除通过明确的最终确认按钮执行。删除后确认框会原地显示结果，并提供**还原**与**彻底删除**两个后续操作。删除当前正在看的对话后，会在同一工作区重新打开一个新会话。侧边栏「设置」上方新增**回收站管理入口**，显示回收站数量，可按会话 ID 搜索；随时恢复会话，或输入完整会话 ID 后永久删除。列表只显示会话 ID 与删除时间，不保存也不展示对话标题或原始文件路径。
+**新增内容**：会话「…」菜单里的**红色「删除聊天」**、会话行悬停时的垃圾桶按钮，以及一个参考原生桌面体验的确认卡片，显示聊天标题、是否可恢复和文件保留状态；永久删除通过明确的最终确认按钮执行。删除后确认框会原地显示结果，并提供**还原**与**彻底删除**两个后续操作。删除当前正在看的对话后，会在同一工作区重新打开一个新会话。侧边栏「设置」上方新增**回收站管理入口**，显示回收站数量，可按会话名称或 ID 搜索；恢复会话，或在选中条目后明确确认永久删除。列表优先显示已保存的对话名称，旧条目回退显示会话 ID 与删除时间，不向浏览器暴露原始文件路径。
 
 **删除顺序是事务式的**：解析目标 → 拒绝运行中的工作 → 停止并摘除活跃会话 → 在支持新式持久化接口的 Harness 上取得宿主原生写租约 → **把日志移出存储**（移出前先把工作区记账写入回收站清单：所属工作区、显示位置锚点、置顶/归档标记）→ 释放宿主租约 → 释放工作区记账 → 在可恢复回收站模式下保留会话列表投影（包括标题），以便还原时重建原始列表行；仅永久删除、手动彻底清除或保留期清扫后才删除该投影 → 广播移除事件。若另一个 Harness 写入者仍持有会话租约，会返回 `session-delete/locked`，本次不移动文件。
 
@@ -493,7 +500,7 @@ DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积
 
 **回收站保留期**：默认 7 天，可配置为 0–3650 天（最长 10 年）；超过上限的值会被限制为 3650 天，避免产生实际无限期的回收站。
 
-**不会删的**：附件目录（按内容寻址、可能被多个会话共享）、工作区中由对话上传或创建的文件、临时 spill 文件、由该对话分叉出的子会话（确认框会提示数量）。当前插件版本支持可选 Host 回调 `fileUploads.onSessionPermanentlyPurged(sessionId)`：仅在永久删除模式、手动永久清除或回收站保留期清理真正移除 Session artifact 后调用；移入回收站和还原都保留附件 owner。回调失败会记录警告并保留过量引用，不会把已经成功的日志删除报告成失败。该回调只释放引用记录，不会 unlink 附件；本次核对的 Harness 上游版本尚未包含 Provider 引用账本或 owner 释放实现，因此该可选回调在该版本中不会实际释放 owner。当前尚未开放物理 GC。详见 [附件生命周期说明](docs/attachment-lifecycle.md)、[安全 GC 设计 RFC](docs/attachment-gc-rfc.md) 和 [Host 附件引用 API 提案](docs/host-attachment-reference-api-proposal.md)。
+**不会删的**：附件目录（按内容寻址、可能被多个会话共享）、工作区中由对话上传或创建的文件、临时 spill 文件、由该对话分叉出的子会话（确认框会提示数量）。当前 Host 不支持安全文件清理时，确认框会明确说明文件会保留，删除会话不再被一个无法执行的清理选项阻断；只有 Host 明确提供安全清理能力时，才显示默认不勾选的可选项。当前插件版本支持可选 Host 回调 `fileUploads.onSessionPermanentlyPurged(sessionId)`：仅在永久删除模式、手动永久清除或回收站保留期清理真正移除 Session artifact 后调用；移入回收站和还原都保留附件 owner。回调失败会记录警告并保留过量引用，不会把已经成功的日志删除报告成失败。该回调只释放引用记录，不会 unlink 附件；本次核对的 Harness 上游版本尚未包含 Provider 引用账本或 owner 释放实现，因此该可选回调在该版本中不会实际释放 owner。当前尚未开放物理 GC。详见 [附件生命周期说明](docs/attachment-lifecycle.md)、[安全 GC 设计 RFC](docs/attachment-gc-rfc.md) 和 [Host 附件引用 API 提案](docs/host-attachment-reference-api-proposal.md)。
 
 **错误码**：`active`（仍有运行中的工作）、`locked`（另一个 Harness 写入者仍持有租约）、`not-found`（已删除或不存在）、`io`（文件无法移动，未做任何改动）、`unsupported-store`（当前版本无法定位文件）、`unreadable`（日志无法读取）、`unsafe-path`（目标不在会话存储根目录内）、`trash-unavailable`、`conflict`、`invalid-request`（请求非法）。
 
