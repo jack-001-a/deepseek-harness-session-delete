@@ -154,7 +154,7 @@ for (const file of workflowFiles) {
   for (const match of source.matchAll(usesPattern)) {
     const reference = match[1]
     if (reference.startsWith('./')) continue
-    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[a-f0-9]{40}$/i.test(reference)) {
+    if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+(?:\/[A-Za-z0-9_.-]+)*@[a-f0-9]{40}$/i.test(reference)) {
       addFailure(path, 'Pin external GitHub Actions to a full 40-character commit SHA: ' + reference + '.')
     }
   }

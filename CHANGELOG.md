@@ -10,6 +10,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - Extend dependency-free checks to validate package exports and published files, English/Chinese metadata parity, explicit workflow permissions, and full-SHA pinning for external GitHub Actions.
 
+### Fixed
+
+- Accept directory-qualified GitHub Action paths while continuing to require a full 40-character commit SHA.
+
 ## [0.9.0] — 2026-12-06
 
 ### Added
