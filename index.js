@@ -2802,7 +2802,7 @@ class SessionDeleteService {
         )
       }
       let recordTarget
-      if (typeof record?.target === 'string') {
+      if (typeof restoreRecord?.target === 'string') {
         try {
           recordTarget = join(
             await resolveThroughExistingAncestors(dirname(record.target)),
