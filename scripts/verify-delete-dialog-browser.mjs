@@ -291,7 +291,7 @@ try {
   await trashMobile.setContent(trashDocument('light'), { waitUntil: 'load' })
   const mobileTrashItem = trashMobile.locator('.dshSessionDelete_trashItem').first()
   const mobileItemColumns = await mobileTrashItem.evaluate((element) => getComputedStyle(element).gridTemplateColumns)
-  assert.equal(mobileItemColumns, '351px', 'mobile Trash entries should collapse into one column')
+  assert.equal(mobileItemColumns, '325px', 'mobile Trash entries should collapse into one content column')
   const mobileTrashOverflow = await trashMobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
   assert.equal(mobileTrashOverflow, false, 'Trash entries and their actions must not create horizontal overflow')
   const mobileTrashMeta = await trashMobile.locator('.dshSessionDelete_trashMeta').first().boundingBox()
