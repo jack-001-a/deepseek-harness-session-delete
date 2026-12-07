@@ -6,6 +6,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Added
+
+- Show when each trashed conversation becomes eligible for retention cleanup, using the same fixed 24-hour day calculation as the Host sweep; cover the timestamp in client tests.
+- Extend the two-process real-Harness persistence matrix to the pinned 0.2.3-alpha.4 release.
+
 ### Changed
 
 - Refresh the Trash manager layout with a wider content column, clearer count/search/bulk-action hierarchy, responsive conversation rows, and improved mobile spacing.
