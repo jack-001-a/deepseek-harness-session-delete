@@ -730,6 +730,15 @@ test('the Trash manager lists sessions without exposing filesystem paths', async
   assert.match(managerText, /Deploy notes/)
   assert.doesNotMatch(managerText, /session-a/)
   assert.match(managerText, /Deleted/)
+  assert.match(managerText, /Eligible for cleanup:/)
+  let expiryElement
+  walk(form.tree, (node) => {
+    if (expiryElement === undefined && node.props?.className === 'dshSessionDelete_trashExpiry') {
+      expiryElement = node
+    }
+  })
+  assert.ok(expiryElement)
+  assert.equal(expiryElement.props.dateTime, '2026-12-02T10:00:00.000Z')
   assert.doesNotMatch(managerText, /private.*workspace/)
   assert.match(managerText, /Restore/)
   assert.match(managerText, /Delete permanently/)
