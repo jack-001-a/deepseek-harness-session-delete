@@ -42,7 +42,7 @@ reference ownership or collect provider objects from one Session log.
 
 ## Current Host capability gap
 
-The pinned Harness baseline (`dsh-v0.2.3-alpha.2`) exposes provider methods for
+The latest inspected Harness baseline (`dsh-v0.2.3-alpha.4`, commit `da0d984`) exposes provider methods for
 saving, reading, and locating a **known** image or file reference. It does not
 expose a complete object inventory, reference index, temporary upload lease,
 or provider-owned collection operation. The local provider has distinct image
