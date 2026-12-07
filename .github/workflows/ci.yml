@@ -91,7 +91,7 @@ jobs:
           NODE
 
   dialog-browser-visual:
-    name: Chromium delete-dialog visual contract
+    name: Chromium delete-dialog and Trash visual contract
     needs: test
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -114,11 +114,11 @@ jobs:
         run: npm run test:browser
 
       - name: Upload browser screenshots
-        if: always() && hashFiles('artifacts/session-delete-dialog-*.png') != ''
+        if: always() && hashFiles('artifacts/session-delete-*.png') != ''
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: session-delete-dialog-chromium
-          path: artifacts/session-delete-dialog-*.png
+          name: session-delete-ui-chromium
+          path: artifacts/session-delete-*.png
           if-no-files-found: error
           retention-days: 30
 
