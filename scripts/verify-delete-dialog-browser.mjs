@@ -77,6 +77,67 @@ function escapeHtml(value) {
   })[character])
 }
 
+function trashDocument(theme) {
+  return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
+    '<meta name="viewport" content="width=device-width, initial-scale=1">' +
+    '<style>' + hostCss + '\\n' + pluginCss + '</style></head>' +
+    '<body data-theme="' + theme + '">' +
+    '<div class="dshSessionDelete_trashPage" role="dialog" aria-modal="true" aria-labelledby="trash-title">' +
+      '<header class="dshSessionDelete_trashPageHeader">' +
+        '<div class="dshSessionDelete_trashPageHeading">' +
+          '<div class="dshSessionDelete_trashPageTitleRow">' +
+            '<h1 id="trash-title" class="dshSessionDelete_trashPageTitle">回收站</h1>' +
+            '<span class="dshSessionDelete_trashCount">共 3 项</span>' +
+          '</div>' +
+          '<p class="dshSessionDelete_trashPageDescription">已删除的对话最多保留 7 天。恢复后会重新出现在侧栏。</p>' +
+        '</div>' +
+        '<button type="button">关闭</button>' +
+      '</header>' +
+      '<section class="dshSessionDelete_trashPageContent">' +
+        '<div class="dshSessionDelete_body">' +
+          '<div class="dshSessionDelete_trashToolbar">' +
+            '<input class="dshSessionDelete_trashSearch" type="search" placeholder="按名称或会话 ID 搜索">' +
+            '<button type="button">刷新</button>' +
+          '</div>' +
+          '<div class="dshSessionDelete_trashBulkToolbar">' +
+            '<label class="dshSessionDelete_trashSelection"><input type="checkbox">选择当前显示项</label>' +
+            '<span class="dshSessionDelete_trashSelectionCount">已选择 1 项</span>' +
+            '<button type="button">恢复所选项</button>' +
+            '<button type="button">永久删除所选项</button>' +
+          '</div>' +
+          '<div class="dshSessionDelete_trashList" role="list" aria-label="回收站">' +
+            '<div class="dshSessionDelete_trashItem" role="listitem">' +
+              '<div class="dshSessionDelete_trashItemHeader">' +
+                '<input type="checkbox" aria-label="选择会话">' +
+                '<div class="dshSessionDelete_trashTitle">设计评审和项目交付讨论记录</div>' +
+                '<div class="dshSessionDelete_trashMeta">' +
+                  '<time class="dshSessionDelete_trashDate">删除时间：2026/12/01 10:00</time>' +
+                  '<time class="dshSessionDelete_trashExpiry">可清理时间：2026/12/08 10:00</time>' +
+                '</div>' +
+              '</div>' +
+              '<div class="dshSessionDelete_trashActions">' +
+                '<button type="button">恢复</button><button type="button">永久删除</button>' +
+              '</div>' +
+            '</div>' +
+            '<div class="dshSessionDelete_trashItem" role="listitem">' +
+              '<div class="dshSessionDelete_trashItemHeader">' +
+                '<input type="checkbox" aria-label="选择会话">' +
+                '<div class="dshSessionDelete_trashTitle">第二个会话记录</div>' +
+                '<div class="dshSessionDelete_trashMeta">' +
+                  '<time class="dshSessionDelete_trashDate">删除时间：2026/12/02 11:00</time>' +
+                  '<time class="dshSessionDelete_trashExpiry">可清理时间：2026/12/09 11:00</time>' +
+                '</div>' +
+              '</div>' +
+              '<div class="dshSessionDelete_trashActions">' +
+                '<button type="button">恢复</button><button type="button">永久删除</button>' +
+              '</div>' +
+            '</div>' +
+          '</div>' +
+        '</div>' +
+      '</section>' +
+    '</div></body></html>'
+}
+
 function documentFor(theme, title) {
   const description = '这将永久删除“设计评审记录”。此操作无法撤销。'
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
@@ -208,6 +269,37 @@ try {
   await mobile.screenshot({ path: resolve(artifacts, 'session-delete-dialog-mobile.png'), fullPage: true })
   await mobile.close()
 
+  const trashDesktop = await browser.newPage({ viewport: { width: 1280, height: 800 }, deviceScaleFactor: 1 })
+  await trashDesktop.setContent(trashDocument('light'), { waitUntil: 'load' })
+  const trashPage = trashDesktop.locator('.dshSessionDelete_trashPage')
+  const trashContent = trashDesktop.locator('.dshSessionDelete_trashPageContent')
+  const trashContentBounds = await trashContent.boundingBox()
+  assert.ok(trashContentBounds, 'the desktop Trash content must be visible')
+  assert.ok(Math.abs(trashContentBounds.width - 1080) <= 1, 'desktop Trash content should use the 1080px reading width')
+  assert.ok(Math.abs(trashContentBounds.x - 100) <= 1, 'desktop Trash content should be centered')
+  assert.equal(await trashPage.getByRole('heading', { name: '回收站' }).count(), 1)
+  assert.equal(await trashPage.getByRole('listitem').count(), 2)
+  const desktopTrashColumns = await trashDesktop.locator('.dshSessionDelete_trashItem').first().evaluate(
+    (element) => getComputedStyle(element).gridTemplateColumns,
+  )
+  assert.match(desktopTrashColumns, /auto$/, 'desktop Trash actions should occupy a separate trailing column')
+  await trashDesktop.screenshot({ path: resolve(artifacts, 'session-delete-trash-desktop.png'), fullPage: true })
+  await trashDesktop.close()
+
+  const trashMobile = await browser.newPage({ viewport: { width: 375, height: 812 }, deviceScaleFactor: 1, isMobile: true })
+  await trashMobile.setContent(trashDocument('light'), { waitUntil: 'load' })
+  const mobileTrashItem = trashMobile.locator('.dshSessionDelete_trashItem').first()
+  const mobileItemColumns = await mobileTrashItem.evaluate((element) => getComputedStyle(element).gridTemplateColumns)
+  assert.equal(mobileItemColumns, '351px', 'mobile Trash entries should collapse into one column')
+  const mobileTrashOverflow = await trashMobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
+  assert.equal(mobileTrashOverflow, false, 'Trash entries and their actions must not create horizontal overflow')
+  const mobileTrashMeta = await trashMobile.locator('.dshSessionDelete_trashMeta').first().boundingBox()
+  const mobileTrashTitle = await trashMobile.locator('.dshSessionDelete_trashTitle').first().boundingBox()
+  assert.ok(mobileTrashMeta && mobileTrashTitle)
+  assert.ok(mobileTrashMeta.y > mobileTrashTitle.y, 'retention metadata should sit below the title on mobile')
+  await trashMobile.screenshot({ path: resolve(artifacts, 'session-delete-trash-mobile.png'), fullPage: true })
+  await trashMobile.close()
+
   process.stdout.write(JSON.stringify({
     status: 'PASS',
     browser: 'Chromium',
@@ -219,12 +311,16 @@ try {
       'reduced-motion preference',
       'dark theme surface',
       'mobile 375px viewport, long-title wrapping and top-aligned close control',
+      'desktop Trash content width, centering, list structure and action column',
+      'mobile Trash single-column entries, title/metadata stacking and no horizontal overflow',
     ],
     styles,
     screenshots: [
       'artifacts/session-delete-dialog-light.png',
       'artifacts/session-delete-dialog-dark.png',
       'artifacts/session-delete-dialog-mobile.png',
+      'artifacts/session-delete-trash-desktop.png',
+      'artifacts/session-delete-trash-mobile.png',
     ],
   }, null, 2) + '\n')
 } catch (error) {
