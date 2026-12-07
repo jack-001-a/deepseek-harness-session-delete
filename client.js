@@ -2197,6 +2197,8 @@ window.__ModuleLoader__.load({
                 setSelectedSessionIds((current) => checked
                   ? [...new Set([...current, ...visibleIds])]
                   : current.filter((sessionId) => !visibleIds.has(sessionId)))
+                setConfirmSessionId(undefined)
+                setPurgeConfirmation('')
                 setConfirmBulkPurge(false)
               },
             }),
@@ -2277,6 +2279,7 @@ window.__ModuleLoader__.load({
                         type: 'text',
                         className: 'dshSessionDelete_input',
                         value: purgeConfirmation,
+                        autoFocus: true,
                         autoComplete: 'off',
                         autoCapitalize: 'off',
                         spellCheck: false,
@@ -2326,6 +2329,8 @@ window.__ModuleLoader__.load({
                       setSelectedSessionIds((current) => event.target.checked
                         ? [...new Set([...current, entry.sessionId])]
                         : current.filter((sessionId) => sessionId !== entry.sessionId))
+                      setConfirmSessionId(undefined)
+                      setPurgeConfirmation('')
                       setConfirmBulkPurge(false)
                     },
                   }),
