@@ -20,7 +20,7 @@ body:
     id: harness-version
     attributes:
       label: DeepSeek Harness version
-      placeholder: "0.2.3-alpha.2"
+      placeholder: "0.2.3-alpha.4"
     validations:
       required: true
   - type: input
