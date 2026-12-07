@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Refresh the Trash manager layout with a wider content column, clearer count/search/bulk-action hierarchy, responsive conversation rows, and improved mobile spacing.
+
 ### Fixed
 
 - Retain the identity-bearing Restore marker when accounting-pending metadata cannot be persisted, preserving safe retries after a partial restore.
