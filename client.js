@@ -131,6 +131,8 @@ window.__ModuleLoader__.load({
       'trash.noMatches': 'No trashed conversations match this search.',
       'trash.unknownDate': 'Deletion date unavailable',
       'trash.deletedAt': 'Deleted {date}',
+      'trash.eligibleAt': 'Eligible for cleanup: {date}',
+      'trash.expiryUnknown': 'Cleanup date unavailable',
       'trash.restore': 'Restore',
       'trash.finishRestore': 'Finish restore',
       'trash.purge': 'Delete permanently',
@@ -226,6 +228,8 @@ window.__ModuleLoader__.load({
       'trash.noMatches': '没有匹配的回收站记录。',
       'trash.unknownDate': '删除时间不可用',
       'trash.deletedAt': '删除时间：{date}',
+      'trash.eligibleAt': '可清理时间：{date}',
+      'trash.expiryUnknown': '清理时间不可用',
       'trash.restore': '恢复',
       'trash.finishRestore': '完成恢复',
       'trash.purge': '永久删除',
@@ -471,9 +475,16 @@ window.__ModuleLoader__.load({
   min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary);
   font-size: 14px; line-height: 22px; font-weight: 600;
 }
+.dshSessionDelete_trashMeta {
+  display: grid; justify-items: end; gap: 3px; min-width: 0;
+}
 .dshSessionDelete_trashDate {
-  justify-self: end; color: var(--dsw-alias-label-tertiary);
+  color: var(--dsw-alias-label-tertiary);
   font-size: 12px; line-height: 18px; white-space: nowrap;
+}
+.dshSessionDelete_trashExpiry {
+  color: var(--dsw-alias-label-secondary);
+  font-size: 11px; line-height: 16px; text-align: right;
 }
 .dshSessionDelete_trashState {
   grid-column: 1 / -1; grid-row: 2; margin: 0;
@@ -504,7 +515,8 @@ window.__ModuleLoader__.load({
   .dshSessionDelete_trashItemHeader {
     grid-column: 1; grid-row: 1; grid-template-columns: 18px minmax(0, 1fr);
   }
-  .dshSessionDelete_trashDate { grid-column: 2; justify-self: start; }
+  .dshSessionDelete_trashMeta { grid-column: 2; justify-items: start; }
+  .dshSessionDelete_trashExpiry { text-align: left; }
   .dshSessionDelete_trashActions {
     grid-column: 1; grid-row: auto; justify-content: flex-start;
   }
@@ -1766,6 +1778,20 @@ window.__ModuleLoader__.load({
     }
 
     /**
+     * Calculate when one Trash entry becomes eligible for the Host retention sweep.
+     * The Host uses a fixed 24-hour day duration, so the display mirrors its cutoff.
+     */
+    function trashExpiryTimestamp(deletedAt, retentionDays) {
+      if (typeof deletedAt !== 'string' || deletedAt.length === 0) return undefined
+      if (!Number.isSafeInteger(retentionDays) || retentionDays < 0) return undefined
+      const deletedAtMs = Date.parse(deletedAt)
+      if (!Number.isFinite(deletedAtMs)) return undefined
+      const expiryMs = deletedAtMs + retentionDays * 24 * 60 * 60 * 1000
+      if (!Number.isFinite(expiryMs)) return undefined
+      return new Date(expiryMs).toISOString()
+    }
+
+    /**
      * Sidebar-footer entry point for the recoverable Trash.
      *
      * The capability is queried once on mount. Permanent-only stores and
@@ -2282,11 +2308,23 @@ window.__ModuleLoader__.load({
                   }, typeof entry.displayTitle === 'string' && entry.displayTitle.length > 0
                     ? entry.displayTitle
                     : entry.sessionId),
-                  h('time', {
-                    className: 'dshSessionDelete_trashDate',
-                    dateTime: entry.deletedAt || undefined,
-                    title: entry.deletedAt || undefined,
-                  }, t('trash.deletedAt', { date: formatTrashDate(entry.deletedAt, t) })),
+                  h('div', { className: 'dshSessionDelete_trashMeta' },
+                    h('time', {
+                      className: 'dshSessionDelete_trashDate',
+                      dateTime: entry.deletedAt || undefined,
+                      title: entry.deletedAt || undefined,
+                    }, t('trash.deletedAt', { date: formatTrashDate(entry.deletedAt, t) })),
+                    (() => {
+                      const expiry = trashExpiryTimestamp(entry.deletedAt, retentionDays)
+                      return h('time', {
+                        className: 'dshSessionDelete_trashExpiry',
+                        dateTime: expiry,
+                        title: expiry,
+                      }, expiry === undefined
+                        ? t('trash.expiryUnknown')
+                        : t('trash.eligibleAt', { date: formatTrashDate(expiry, t) }))
+                    })(),
+                  ),
                 ),
                 pendingRestore
                   ? h('div', { className: 'dshSessionDelete_trashState', role: 'status' }, t('trash.pendingRestore'))
