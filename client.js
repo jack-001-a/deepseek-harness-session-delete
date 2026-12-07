@@ -121,6 +121,7 @@ window.__ModuleLoader__.load({
       'trash.open': 'Open Trash',
       'trash.openCount': 'Open Trash ({count})',
       'trash.title': 'Trash',
+      'trash.count': '{count} items',
       'trash.description': 'Deleted conversations stay here for up to {days} days. Restore one to return it to your sidebar, or permanently delete it after confirming.',
       'trash.refresh': 'Refresh',
       'trash.close': 'Close',
@@ -215,6 +216,7 @@ window.__ModuleLoader__.load({
       'trash.open': '打开回收站',
       'trash.openCount': '回收站（{count}）',
       'trash.title': '回收站',
+      'trash.count': '共 {count} 项',
       'trash.description': '已删除的对话最多保留 {days} 天。恢复后会重新出现在侧栏；确认后即可永久删除。',
       'trash.refresh': '刷新',
       'trash.close': '关闭',
@@ -334,22 +336,32 @@ window.__ModuleLoader__.load({
   background: var(--dsw-alias-bg-layer-1); color: var(--dsw-alias-label-primary);
 }
 .dshSessionDelete_trashPageHeader {
-  display: flex; align-items: center; justify-content: space-between; gap: 18px;
-  flex: none; padding: 22px max(24px, calc((100vw - 920px) / 2));
+  display: flex; align-items: center; justify-content: space-between; gap: 20px;
+  flex: none; padding: 24px max(28px, calc((100vw - 1080px) / 2));
   border-bottom: 1px solid var(--dsw-alias-border-l2);
+  background: var(--dsw-alias-bg-layer-1);
 }
-.dshSessionDelete_trashPageHeading { min-width: 0; }
+.dshSessionDelete_trashPageHeading { min-width: 0; flex: 1 1 auto; }
+.dshSessionDelete_trashPageTitleRow {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 10px;
+}
 .dshSessionDelete_trashPageTitle {
   margin: 0; color: var(--dsw-alias-label-primary);
-  font-size: 22px; line-height: 30px; font-weight: 700;
+  font-size: 24px; line-height: 32px; font-weight: 700; letter-spacing: -0.02em;
+}
+.dshSessionDelete_trashCount {
+  display: inline-flex; align-items: center; min-height: 24px; padding: 2px 9px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 999px;
+  background: var(--dsw-alias-bg-layer-2); color: var(--dsw-alias-label-secondary);
+  font-size: 12px; line-height: 18px; font-weight: 600; white-space: nowrap;
 }
 .dshSessionDelete_trashPageDescription {
-  margin: 4px 0 0; color: var(--dsw-alias-label-secondary);
-  font-size: 13px; line-height: 20px;
+  max-width: 760px; margin: 6px 0 0; color: var(--dsw-alias-label-secondary);
+  font-size: 13px; line-height: 21px;
 }
 .dshSessionDelete_trashPageContent {
-  box-sizing: border-box; width: min(920px, 100%); min-height: 0; flex: 1;
-  overflow: auto; overscroll-behavior: contain; margin: 0 auto; padding: 24px;
+  box-sizing: border-box; width: min(1080px, 100%); min-height: 0; flex: 1;
+  overflow: auto; overscroll-behavior: contain; margin: 0 auto; padding: 28px 32px 52px;
 }
 .dshSessionDelete_trashPageContent .dshSessionDelete_body { margin: 0; }
 .dshSessionDelete_status {
@@ -411,83 +423,107 @@ window.__ModuleLoader__.load({
   text-align: center;
 }
 .dshSessionDelete_trashToolbar {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 10px;
+  display: flex; align-items: center; gap: 10px;
+  margin-bottom: 14px; padding: 12px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-2);
 }
 .dshSessionDelete_trashBulkToolbar {
-  display: flex; flex-wrap: wrap; align-items: center; gap: 8px;
-  margin: 0 0 12px;
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px;
+  min-height: 42px; margin: 0 0 14px; padding: 9px 12px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-2);
 }
 .dshSessionDelete_trashSelection {
-  display: inline-flex; align-items: center; gap: 6px;
+  display: inline-flex; align-items: center; gap: 7px;
   color: var(--dsw-alias-label-secondary); font-size: 12px;
 }
 .dshSessionDelete_trashSelectionCount {
   color: var(--dsw-alias-label-secondary); font-size: 12px;
-  margin-right: auto;
+  margin-left: auto;
 }
 .dshSessionDelete_trashSearch {
-  box-sizing: border-box;
-  min-width: 0;
-  flex: 1;
-  padding: 8px 10px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-1);
-  color: var(--dsw-alias-label-primary);
-  font: inherit;
+  box-sizing: border-box; min-width: 0; min-height: 40px; flex: 1;
+  padding: 9px 12px; border: 1px solid var(--dsw-alias-border-l2);
+  border-radius: 10px; background: var(--dsw-alias-bg-layer-1);
+  color: var(--dsw-alias-label-primary); font: inherit;
+}
+.dshSessionDelete_trashSearch:focus-visible {
+  outline: var(--dsw-focus-ring-width) solid var(--dsw-focus-ring-color);
+  outline-offset: 1px;
 }
 .dshSessionDelete_trashList {
-  display: grid; gap: 8px; overflow: visible; padding-right: 2px;
+  display: grid; gap: 10px; overflow: visible; padding-right: 1px;
 }
 .dshSessionDelete_trashItem {
-  min-width: 0;
-  padding: 10px 12px;
-  border: 1px solid var(--dsw-alias-border-l2);
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-1);
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center;
+  gap: 8px 18px; min-width: 0; padding: 16px 18px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 14px;
+  background: var(--dsw-alias-bg-layer-2);
+  transition: border-color 120ms ease, background-color 120ms ease;
 }
 .dshSessionDelete_trashItemHeader {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px 10px;
+  display: grid; grid-column: 1; grid-row: 1;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center; gap: 8px 12px; min-width: 0;
 }
 .dshSessionDelete_trashTitle {
   min-width: 0; overflow-wrap: anywhere; color: var(--dsw-alias-label-primary);
-  font-size: 14px; line-height: 20px; font-weight: 600;
+  font-size: 14px; line-height: 22px; font-weight: 600;
 }
 .dshSessionDelete_trashDate {
-  color: var(--dsw-alias-label-tertiary);
-  font-size: 11px;
-  line-height: 16px;
+  justify-self: end; color: var(--dsw-alias-label-tertiary);
+  font-size: 12px; line-height: 18px; white-space: nowrap;
 }
 .dshSessionDelete_trashState {
-  margin-top: 7px;
-  color: var(--dsw-alias-state-warn-primary);
-  font-size: 12px;
-  line-height: 18px;
+  grid-column: 1 / -1; grid-row: 2; margin: 0;
+  color: var(--dsw-alias-state-warn-primary); font-size: 12px; line-height: 18px;
 }
 .dshSessionDelete_trashActions {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 10px;
+  display: flex; grid-column: 2; grid-row: 1;
+  flex-wrap: wrap; justify-content: flex-end; gap: 8px; margin: 0;
 }
 .dshSessionDelete_trashConfirm {
-  margin-top: 10px;
-  padding: 10px;
-  border-radius: var(--dsw-radius-sm);
-  background: var(--dsw-alias-bg-layer-2);
+  grid-column: 1 / -1; grid-row: 3; margin: 0; padding: 12px 14px;
+  border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px;
+  background: var(--dsw-alias-bg-layer-1);
 }
 .dshSessionDelete_trashManagerStatus {
-  margin: 8px 0;
-  color: var(--dsw-alias-label-secondary);
-  font-size: 12px;
-  line-height: 18px;
+  grid-column: 1 / -1; margin: 4px 0;
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
+}
+@media (max-width: 720px) {
+  .dshSessionDelete_trashPageHeader {
+    align-items: flex-start; gap: 14px; padding: 18px 20px;
+  }
+  .dshSessionDelete_trashPageTitle { font-size: 22px; line-height: 30px; }
+  .dshSessionDelete_trashPageContent { padding: 20px 20px 40px; }
+  .dshSessionDelete_trashToolbar { flex-wrap: wrap; }
+  .dshSessionDelete_trashSearch { flex-basis: 100%; }
+  .dshSessionDelete_trashItem { grid-template-columns: minmax(0, 1fr); gap: 10px; padding: 14px 16px; }
+  .dshSessionDelete_trashItemHeader {
+    grid-column: 1; grid-row: 1; grid-template-columns: 18px minmax(0, 1fr);
+  }
+  .dshSessionDelete_trashDate { grid-column: 2; justify-self: start; }
+  .dshSessionDelete_trashActions {
+    grid-column: 1; grid-row: auto; justify-content: flex-start;
+  }
+  .dshSessionDelete_trashState,
+  .dshSessionDelete_trashConfirm { grid-column: 1; grid-row: auto; }
+}
+@media (max-width: 520px) {
+  .dshSessionDelete_trashPageHeader { padding: 16px 14px; gap: 10px; }
+  .dshSessionDelete_trashPageContent {
+    padding: 14px 12px calc(26px + env(safe-area-inset-bottom));
+  }
+  .dshSessionDelete_trashToolbar { gap: 8px; padding: 10px; }
+  .dshSessionDelete_trashBulkToolbar { align-items: flex-start; gap: 8px; padding: 9px 10px; }
+  .dshSessionDelete_trashSelectionCount { flex-basis: 100%; margin-left: 0; }
+  .dshSessionDelete_trashItem { padding: 13px 12px; border-radius: 12px; }
+  .dshSessionDelete_trashActions { width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .dshSessionDelete_trashItem { transition: none; }
 }
 .dshSessionDelete_fileNote {
   margin: 12px 0 0;
@@ -2293,7 +2329,14 @@ window.__ModuleLoader__.load({
           h(
             'div',
             { className: 'dshSessionDelete_trashPageHeading' },
-            h('h1', { id: 'dshSessionDelete_trashTitle', className: 'dshSessionDelete_trashPageTitle' }, t('trash.title')),
+            h(
+              'div',
+              { className: 'dshSessionDelete_trashPageTitleRow' },
+              h('h1', { id: 'dshSessionDelete_trashTitle', className: 'dshSessionDelete_trashPageTitle' }, t('trash.title')),
+              !loading && loadError === undefined
+                ? h('span', { className: 'dshSessionDelete_trashCount', 'aria-label': t('trash.count', { count: entries.length }) }, t('trash.count', { count: entries.length }))
+                : null,
+            ),
             h('p', { id: 'dshSessionDelete_trashDescription', className: 'dshSessionDelete_trashPageDescription' }, t('trash.description', { days: retentionDays })),
           ),
           h(adapter.Button, { type: 'button', variant: 'outline', disabled: busy, onClick: close }, t('trash.close')),
