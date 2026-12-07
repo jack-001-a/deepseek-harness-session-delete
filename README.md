@@ -106,8 +106,9 @@ to the session ID for older entries, together with the deletion time. The Host
 keeps the original filesystem path private rather than sending it to the
 browser. **Restore** returns the conversation to its
 recorded workspace; entries marked `accounting-pending` offer **Finish restore**
-to retry only the workspace reattachment. **Delete permanently** requires an
-explicit confirmation on the selected row. The Trash is available only when
+to retry only the workspace reattachment. A single-item **Delete permanently**
+requires typing the exact full session ID; bulk purge uses a separate count-based
+confirmation. The Trash is available only when
 the active store supports recoverable deletion. Listing also runs the Host's
 retention sweep, so expired entries may disappear when the manager is opened
 or refreshed. Select individual rows or all currently visible search results
@@ -515,7 +516,7 @@ npm run test:browser
 
 DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积在磁盘上。这个插件补上了缺失的删除能力，并且按桌面产品的做法来做：**先进回收站，可还原、可彻底删除、有审计记录。**
 
-**新增内容**：会话「…」菜单里的**红色「删除聊天」**、会话行悬停时的垃圾桶按钮，以及一个参考原生桌面体验的确认卡片，显示聊天标题、是否可恢复和文件保留状态；永久删除通过明确的最终确认按钮执行。删除后确认框会原地显示结果，并提供**还原**与**彻底删除**两个后续操作。删除当前正在看的对话后，会在同一工作区重新打开一个新会话。侧边栏「设置」上方新增**回收站管理入口**，显示回收站数量，可按会话名称或 ID 搜索；恢复会话，或在选中条目后明确确认永久删除。列表优先显示已保存的对话名称，旧条目回退显示会话 ID 与删除时间，不向浏览器暴露原始文件路径。支持逐项选择或按当前搜索结果批量选择并依次恢复；批量永久删除需要额外的最终确认，处于工作区重挂接待完成状态的条目不会被批量清除，失败条目会保留以便重试。批量操作过程中可以请求在当前宿主事务完成后停止，不会强制中断正在执行的文件操作；未处理条目会继续保持选中。切换搜索词会清空选择，避免误操作隐藏条目。回收站管理器使用可访问的模态对话框：Tab/Shift+Tab 在对话框内循环；没有 Host 操作进行时可按 Escape 关闭，关闭后焦点返回侧边栏入口。Host 操作期间搜索框会暂时禁用，避免清空失败或未处理条目的重试选择。
+**新增内容**：会话「…」菜单里的**红色「删除聊天」**、会话行悬停时的垃圾桶按钮，以及一个参考原生桌面体验的确认卡片，显示聊天标题、是否可恢复和文件保留状态；永久删除通过明确的最终确认按钮执行。删除后确认框会原地显示结果，并提供**还原**与**彻底删除**两个后续操作。删除当前正在看的对话后，会在同一工作区重新打开一个新会话。侧边栏「设置」上方新增**回收站管理入口**，显示回收站数量，可按会话名称或 ID 搜索；恢复会话；单条永久删除需输入完整会话 ID，批量永久删除需额外确认选中数量。列表优先显示已保存的对话名称，旧条目回退显示会话 ID 与删除时间，不向浏览器暴露原始文件路径。支持逐项选择或按当前搜索结果批量选择并依次恢复；批量永久删除需要额外的最终确认，处于工作区重挂接待完成状态的条目不会被批量清除，失败条目会保留以便重试。批量操作过程中可以请求在当前宿主事务完成后停止，不会强制中断正在执行的文件操作；未处理条目会继续保持选中。切换搜索词会清空选择，避免误操作隐藏条目。回收站管理器使用可访问的模态对话框：Tab/Shift+Tab 在对话框内循环；没有 Host 操作进行时可按 Escape 关闭，关闭后焦点返回侧边栏入口。Host 操作期间搜索框会暂时禁用，避免清空失败或未处理条目的重试选择。
 
 **删除顺序是事务式的**：解析目标 → 拒绝运行中的工作 → 停止并摘除活跃会话 → 在支持新式持久化接口的 Harness 上取得宿主原生写租约 → **把日志移出存储**（移出前先把工作区记账写入回收站清单：所属工作区、显示位置锚点、置顶/归档标记）→ 释放宿主租约 → 释放工作区记账 → 在可恢复回收站模式下保留会话列表投影（包括标题），以便还原时重建原始列表行；仅永久删除、手动彻底清除或保留期清扫后才删除该投影 → 广播移除事件。若另一个 Harness 写入者仍持有会话租约，会返回 `session-delete/locked`，本次不移动文件。
 
