@@ -10,6 +10,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - Show when each trashed conversation becomes eligible for retention cleanup, using the same fixed 24-hour day calculation as the Host sweep; cover the timestamp in client tests.
 - Extend the two-process real-Harness persistence matrix to the pinned 0.2.3-alpha.4 release.
+- Extend the Chromium visual contract to cover desktop and mobile Trash layout geometry, metadata stacking, and horizontal overflow; publish the additional screenshots from CI.
 
 ### Changed
 
