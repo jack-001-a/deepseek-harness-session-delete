@@ -2227,6 +2227,7 @@ window.__ModuleLoader__.load({
               const pendingRestore = entry.restoreState === 'accounting-pending'
               const confirming = confirmSessionId === entry.sessionId
               const rowBusy = busySessionId === entry.sessionId
+              const expiry = trashExpiryTimestamp(entry.deletedAt, retentionDays)
               const actions = [
                 h(adapter.Button, {
                   key: 'restore',
@@ -2314,16 +2315,13 @@ window.__ModuleLoader__.load({
                       dateTime: entry.deletedAt || undefined,
                       title: entry.deletedAt || undefined,
                     }, t('trash.deletedAt', { date: formatTrashDate(entry.deletedAt, t) })),
-                    (() => {
-                      const expiry = trashExpiryTimestamp(entry.deletedAt, retentionDays)
-                      return h('time', {
-                        className: 'dshSessionDelete_trashExpiry',
-                        dateTime: expiry,
-                        title: expiry,
-                      }, expiry === undefined
-                        ? t('trash.expiryUnknown')
-                        : t('trash.eligibleAt', { date: formatTrashDate(expiry, t) }))
-                    })(),
+                    h('time', {
+                      className: 'dshSessionDelete_trashExpiry',
+                      dateTime: expiry,
+                      title: expiry,
+                    }, expiry === undefined
+                      ? t('trash.expiryUnknown')
+                      : t('trash.eligibleAt', { date: formatTrashDate(expiry, t) })),
                   ),
                 ),
                 pendingRestore
