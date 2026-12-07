@@ -4,7 +4,7 @@
 
 **Scope:** Durable image and generic-file objects owned by the DeepSeek Harness attachment provider. This RFC does not cover arbitrary workspace files, generated files, or spill artifacts.
 
-**Research baseline:** DeepSeek Harness `dsh-v0.2.3-alpha.2` (2026-11-26).
+**Research baseline:** DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05, commit `da0d984`).
 
 ## Executive decision
 
@@ -26,12 +26,12 @@ The following observations are from the pinned Harness source, not assumptions a
 
 Primary source files:
 
-- [AttachmentStore contract](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/packages/attachment/attachment/src/index.ts)
-- [Attachment reference types](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/packages/attachment/attachment/src/types.ts)
-- [Local attachment provider](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/packages/attachment/attachment-local/src/index.ts)
-- [Local generic-file layout](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/packages/attachment/attachment-local/src/file-store.ts)
-- [File upload receipt lifecycle](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/packages/client/file-upload/src/index.ts)
-- [Attachment subsystem reference](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.2/docs/subsystems/attachment.md)
+- [AttachmentStore contract](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment/src/index.ts)
+- [Attachment reference types](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment/src/types.ts)
+- [Local attachment provider](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment-local/src/index.ts)
+- [Local generic-file layout](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment-local/src/file-store.ts)
+- [File upload receipt lifecycle](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/client/file-upload/src/index.ts)
+- [Attachment subsystem reference](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/docs/subsystems/attachment.md)
 
 ## Why a plugin-only collector is unsafe
 
