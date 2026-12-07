@@ -503,6 +503,11 @@ window.__ModuleLoader__.load({
   border: 1px solid var(--dsw-alias-border-l2); border-radius: 12px;
   background: var(--dsw-alias-bg-layer-1);
 }
+.dshSessionDelete_trashConfirmField {
+  display: grid; gap: 6px; min-width: 0; margin-top: 12px;
+  color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
+}
+.dshSessionDelete_trashConfirmField > span { overflow-wrap: anywhere; }
 .dshSessionDelete_trashManagerStatus {
   grid-column: 1 / -1; margin: 4px 0;
   color: var(--dsw-alias-label-secondary); font-size: 12px; line-height: 18px;
@@ -1991,6 +1996,7 @@ window.__ModuleLoader__.load({
             }
             setNotice(t('trash.purged'))
             setConfirmSessionId(undefined)
+            setPurgeConfirmation('')
             return refresh()
           })
           .catch((failure) => {
