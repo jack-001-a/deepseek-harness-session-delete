@@ -80,7 +80,7 @@ function escapeHtml(value) {
 function trashDocument(theme) {
   return '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8">' +
     '<meta name="viewport" content="width=device-width, initial-scale=1">' +
-    '<style>' + hostCss + '\\n' + pluginCss + '</style></head>' +
+    '<style>' + hostCss + '\n' + pluginCss + '</style></head>' +
     '<body data-theme="' + theme + '">' +
     '<div class="dshSessionDelete_trashPage" role="dialog" aria-modal="true" aria-labelledby="trash-title">' +
       '<header class="dshSessionDelete_trashPageHeader">' +
@@ -282,7 +282,7 @@ try {
   const desktopTrashColumns = await trashDesktop.locator('.dshSessionDelete_trashItem').first().evaluate(
     (element) => getComputedStyle(element).gridTemplateColumns,
   )
-  assert.match(desktopTrashColumns, /auto$/, 'desktop Trash actions should occupy a separate trailing column')
+  assert.match(desktopTrashColumns, /^minmax\\(0px, 1fr\\) \\d+px$/, 'desktop Trash actions should occupy a separate trailing column')
   await trashDesktop.screenshot({ path: resolve(artifacts, 'session-delete-trash-desktop.png'), fullPage: true })
   await trashDesktop.close()
 
