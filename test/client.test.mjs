@@ -412,6 +412,47 @@ function settle() {
   return new Promise((resolve) => setTimeout(resolve, 0))
 }
 
+/** Type one exact Session id and return the enabled single-item Purge button. */
+async function typeExactPurgeSessionId(form, sessionId) {
+  let confirmationInput
+  let confirmButton
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Type the full session ID to confirm permanent deletion') {
+      confirmationInput = node
+    }
+    if (node.type === 'Button' && text(node) === 'Permanently delete') confirmButton = node
+  })
+  assert.ok(confirmationInput, 'single-item Purge must ask for the full Session id')
+  assert.ok(confirmButton)
+  assert.equal(confirmButton.props.disabled, true, 'Purge stays disabled until the exact id is entered')
+
+  confirmationInput.props.onChange({ target: { value: sessionId + '-wrong' } })
+  await settle()
+  let stillDisabled
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Permanently delete') stillDisabled = node
+  })
+  assert.equal(stillDisabled?.props.disabled, true, 'a non-matching id must not enable Purge')
+
+  let currentInput
+  walk(form.tree, (node) => {
+    if (node.type === 'input' && node.props['aria-label'] === 'Type the full session ID to confirm permanent deletion') {
+      currentInput = node
+    }
+  })
+  assert.ok(currentInput)
+  currentInput.props.onChange({ target: { value: sessionId } })
+  await settle()
+
+  let enabledButton
+  walk(form.tree, (node) => {
+    if (node.type === 'Button' && text(node) === 'Permanently delete') enabledButton = node
+  })
+  assert.ok(enabledButton)
+  assert.equal(enabledButton.props.disabled, false, 'the exact full id enables Purge')
+  return enabledButton
+}
+
 /** Concatenated text children of one rendered element. */
 function text(element) {
   if (typeof element === 'string') return element
@@ -1146,7 +1187,7 @@ test('bulk restore does not issue duplicate Host mutations for rapid repeated cl
   await settle()
 })
 
-test('permanent purge in the Trash manager needs only one explicit confirmation click', async () => {
+test('single-item permanent purge requires the exact full Session id', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
   const purged = []
@@ -1178,15 +1219,8 @@ test('permanent purge in the Trash manager needs only one explicit confirmation 
   purgeButton.props.onClick()
   await settle()
 
-  let confirmButton
-  let confirmationTextInput
-  walk(form.tree, (node) => {
-    if (node.type === 'Button' && text(node) === 'Permanently delete') confirmButton = node
-    if (node.type === 'input' && node.props.type === 'text') confirmationTextInput = node
-  })
-  assert.ok(confirmButton)
-  assert.equal(confirmationTextInput, undefined, 'permanent deletion does not ask for a session ID')
-  assert.equal(confirmButton.props.disabled, false)
+  assert.match(trashManagerText(form), /Type this full session ID exactly/)
+  const confirmButton = await typeExactPurgeSessionId(form, 'session-to-purge')
   confirmButton.props.onClick()
   await settle()
 
@@ -1221,11 +1255,7 @@ test('the Trash manager dispatches Purge only once for rapid repeated confirmati
   purgeButton.props.onClick()
   await settle()
 
-  let confirmButton
-  walk(form.tree, (node) => {
-    if (node.type === 'Button' && text(node) === 'Permanently delete') confirmButton = node
-  })
-  assert.ok(confirmButton)
+  const confirmButton = await typeExactPurgeSessionId(form, 'session-to-purge')
   confirmButton.props.onClick()
   confirmButton.props.onClick()
   await settle()
@@ -1256,11 +1286,7 @@ test('the Trash manager does not announce purge success for an invalid Host outc
   purgeButton.props.onClick()
   await settle()
 
-  let confirmButton
-  walk(form.tree, (node) => {
-    if (node.type === 'Button' && text(node) === 'Permanently delete') confirmButton = node
-  })
-  assert.ok(confirmButton)
+  const confirmButton = await typeExactPurgeSessionId(form, 'session-to-purge')
   confirmButton.props.onClick()
   await settle()
 
