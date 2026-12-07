@@ -785,6 +785,38 @@ test('the Trash manager lists sessions without exposing filesystem paths', async
   assert.match(managerText, /Delete permanently/)
 })
 
+test('the Trash manager handles retention dates beyond the JavaScript Date range', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    describeDeletion: async () => ({ ...DESCRIBE_TRASH, retentionDays: 1 }),
+    listTrash: async () => ({
+      entries: [{
+        trashId: 'trash-extreme-date',
+        sessionId: 'session-extreme-date',
+        displayTitle: 'Extreme timestamp',
+        deletedAt: '+275760-09-13T00:00:00.000Z',
+      }],
+    }),
+  })
+  await settle()
+  await settle()
+
+  const managerText = trashManagerText(form)
+  assert.match(managerText, /Extreme timestamp/)
+  assert.match(managerText, /Cleanup date unavailable/)
+  let expiryElement
+  walk(form.tree, (node) => {
+    if (expiryElement === undefined && node.props?.className === 'dshSessionDelete_trashExpiry') {
+      expiryElement = node
+    }
+  })
+  assert.ok(expiryElement)
+  assert.equal(expiryElement.props.dateTime, undefined)
+})
+
 test('the Trash manager does not announce restore success for an invalid Host outcome', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)
