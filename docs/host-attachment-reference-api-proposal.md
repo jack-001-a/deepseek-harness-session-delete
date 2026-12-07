@@ -3,7 +3,7 @@
 
 **Status:** Session Delete's optional owner-release notification is implemented. The Harness-side provider ledger/adapter remains a proposal; the inspected Harness upstream baseline does not ship it, and no physical garbage collection is enabled.
 
-**Research baseline:** `deepseek-ai/deepseek-harness` `master` at `4b399c39a6d1479cd84ca591b4d7c88e24d38a96` (released as `dsh-v0.2.3-alpha.2`, 2026-11-26).
+**Research baseline:** `deepseek-ai/deepseek-harness` `master` at `da0d9842537f4ce472691d53ad9467eaa5a0b0a8` (released as `dsh-v0.2.3-alpha.4`, 2026-12-05).
 
 **Goal:** Specify the smallest safe contract between the attachment provider, upload receipts, Session lifecycle, and garbage collector. The proposal deliberately separates binary storage from session ownership and does not assume that a filesystem scan can reconstruct every live reference.
 
@@ -36,14 +36,14 @@ The following constraints were verified against the baseline source:
 
 ### Primary source files
 
-- [AttachmentStore contract](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/attachment/attachment/src/index.ts)
-- [Attachment reference types](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/attachment/attachment/src/types.ts)
-- [Local attachment provider](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/attachment/attachment-local/src/index.ts)
-- [Local publication and durability mechanics](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/attachment/attachment-local/src/store.ts)
-- [Generic-file object and alias layout](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/attachment/attachment-local/src/file-store.ts)
-- [Upload receipt lifecycle](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/client/file-upload/src/index.ts)
-- [Session append and flush semantics](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/core/session/src/index.ts)
-- [Session Controller fork and prompt admission](https://github.com/deepseek-ai/deepseek-harness/blob/4b399c39a6d1479cd84ca591b4d7c88e24d38a96/packages/api/session-controller/src/commands.ts)
+- [AttachmentStore contract](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment/src/index.ts)
+- [Attachment reference types](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment/src/types.ts)
+- [Local attachment provider](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment-local/src/index.ts)
+- [Local publication and durability mechanics](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment-local/src/store.ts)
+- [Generic-file object and alias layout](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/attachment/attachment-local/src/file-store.ts)
+- [Upload receipt lifecycle](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/client/file-upload/src/index.ts)
+- [Session append and flush semantics](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/core/session/src/index.ts)
+- [Session Controller fork and prompt admission](https://github.com/deepseek-ai/deepseek-harness/blob/da0d9842537f4ce472691d53ad9467eaa5a0b0a8/packages/api/session-controller/src/commands.ts)
 
 ## 3. Ownership model
 
