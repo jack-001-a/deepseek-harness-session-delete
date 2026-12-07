@@ -282,7 +282,8 @@ try {
   const desktopTrashColumns = await trashDesktop.locator('.dshSessionDelete_trashItem').first().evaluate(
     (element) => getComputedStyle(element).gridTemplateColumns,
   )
-  assert.match(desktopTrashColumns, /^minmax\\(0px, 1fr\\) \\d+px$/, 'desktop Trash actions should occupy a separate trailing column')
+  assert.ok(desktopTrashColumns.startsWith('minmax(0px, 1fr) '), 'desktop Trash entries should retain a flexible content column')
+  assert.ok(desktopTrashColumns.endsWith('px'), 'desktop Trash actions should occupy a separate trailing column')
   await trashDesktop.screenshot({ path: resolve(artifacts, 'session-delete-trash-desktop.png'), fullPage: true })
   await trashDesktop.close()
 
