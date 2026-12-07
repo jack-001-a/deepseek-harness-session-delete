@@ -1797,7 +1797,9 @@ window.__ModuleLoader__.load({
       if (!Number.isFinite(deletedAtMs)) return undefined
       const expiryMs = deletedAtMs + retentionDays * 24 * 60 * 60 * 1000
       if (!Number.isFinite(expiryMs)) return undefined
-      return new Date(expiryMs).toISOString()
+      const expiryDate = new Date(expiryMs)
+      if (!Number.isFinite(expiryDate.getTime())) return undefined
+      return expiryDate.toISOString()
     }
 
     /**
