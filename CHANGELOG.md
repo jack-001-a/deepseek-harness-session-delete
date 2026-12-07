@@ -9,6 +9,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ### Added
 
 - Show when each trashed conversation becomes eligible for retention cleanup, using the same fixed 24-hour day calculation as the Host sweep; cover the timestamp in client tests.
+- Require the exact full Session id before a single-item Trash purge, and keep the destructive action disabled for mismatches; bulk purge retains its separate count-based confirmation.
 - Extend the two-process real-Harness persistence matrix to the pinned 0.2.3-alpha.4 release.
 - Extend the Chromium visual contract to cover desktop and mobile Trash layout geometry, metadata stacking, and horizontal overflow; publish the additional screenshots from CI.
 
@@ -17,6 +18,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Refresh the Trash manager layout with a wider content column, clearer count/search/bulk-action hierarchy, responsive conversation rows, and improved mobile spacing.
 
 ### Fixed
+
+- Assert resolved CSS Grid column counts in Chromium instead of matching authored `minmax()` syntax against computed pixel values.
 
 - Retain the identity-bearing Restore marker when accounting-pending metadata cannot be persisted, preserving safe retries after a partial restore.
 - Pin the restored artifact's filesystem identity in durable recovery metadata, refusing accounting retries after the target is replaced.
