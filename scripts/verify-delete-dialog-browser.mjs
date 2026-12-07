@@ -282,7 +282,7 @@ try {
   const desktopTrashColumns = await trashDesktop.locator('.dshSessionDelete_trashItem').first().evaluate(
     (element) => getComputedStyle(element).gridTemplateColumns,
   )
-  assert.equal(desktopTrashColumns.trim().split(/\\s+/).length, 2, 'desktop Trash rows should have a content column and a separate action column')
+  assert.equal(desktopTrashColumns.trim().split(/\s+/).length, 2, 'desktop Trash rows should have a content column and a separate action column')
   await trashDesktop.screenshot({ path: resolve(artifacts, 'session-delete-trash-desktop.png'), fullPage: true })
   await trashDesktop.close()
 
@@ -290,7 +290,7 @@ try {
   await trashMobile.setContent(trashDocument('light'), { waitUntil: 'load' })
   const mobileTrashItem = trashMobile.locator('.dshSessionDelete_trashItem').first()
   const mobileItemColumns = await mobileTrashItem.evaluate((element) => getComputedStyle(element).gridTemplateColumns)
-  assert.equal(mobileItemColumns.trim().split(/\\s+/).length, 1, 'mobile Trash entries should collapse into one content column')
+  assert.equal(mobileItemColumns.trim().split(/\s+/).length, 1, 'mobile Trash entries should collapse into one content column')
   const mobileTrashOverflow = await trashMobile.evaluate(() => document.documentElement.scrollWidth > window.innerWidth)
   assert.equal(mobileTrashOverflow, false, 'Trash entries and their actions must not create horizontal overflow')
   const mobileTrashMeta = await trashMobile.locator('.dshSessionDelete_trashMeta').first().boundingBox()
