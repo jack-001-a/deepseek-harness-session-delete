@@ -639,8 +639,8 @@ window.__ModuleLoader__.load({
     max-height: min(calc(100vh - 24px), 720px);
     max-height: min(calc(100dvh - 24px), 720px);
   }
-  .dshSessionDelete_trashPageHeader { align-items: flex-start; padding: 18px 16px; }
-  .dshSessionDelete_trashPageContent { padding: 16px; }
+  .dshSessionDelete_trashPageHeader { align-items: flex-start; padding: 16px 14px; gap: 10px; }
+  .dshSessionDelete_trashPageContent { padding: 14px 12px calc(26px + env(safe-area-inset-bottom)); }
 }
 @media (prefers-reduced-motion: reduce) {
   .dshSessionDelete_dialog,
