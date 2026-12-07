@@ -137,6 +137,8 @@ window.__ModuleLoader__.load({
       'trash.finishRestore': 'Finish restore',
       'trash.purge': 'Delete permanently',
       'trash.confirmPurgeHint': 'Are you sure you want to permanently delete this conversation? This cannot be undone.',
+      'trash.typeSessionId': 'Type this full session ID exactly to confirm: {sessionId}',
+      'trash.confirmSessionId': 'Type the full session ID to confirm permanent deletion',
       'trash.cancel': 'Cancel',
       'trash.confirm': 'Permanently delete',
       'trash.purged': 'The conversation was permanently deleted.',
@@ -234,6 +236,8 @@ window.__ModuleLoader__.load({
       'trash.finishRestore': '完成恢复',
       'trash.purge': '永久删除',
       'trash.confirmPurgeHint': '确定要永久删除此聊天吗？此操作无法撤销。',
+      'trash.typeSessionId': '请输入完整会话 ID 以确认永久删除：{sessionId}',
+      'trash.confirmSessionId': '输入完整会话 ID 以确认永久删除',
       'trash.cancel': '取消',
       'trash.confirm': '确认永久删除',
       'trash.purged': '该对话已永久删除。',
@@ -1854,6 +1858,7 @@ window.__ModuleLoader__.load({
       const [query, setQuery] = React.useState('')
       const [busySessionId, setBusySessionId] = React.useState(undefined)
       const [confirmSessionId, setConfirmSessionId] = React.useState(undefined)
+      const [purgeConfirmation, setPurgeConfirmation] = React.useState('')
       const [selectedSessionIds, setSelectedSessionIds] = React.useState([])
       const [confirmBulkPurge, setConfirmBulkPurge] = React.useState(false)
       const [bulkBusy, setBulkBusy] = React.useState(false)
@@ -1972,7 +1977,7 @@ window.__ModuleLoader__.load({
           })
       }
       const runPurge = (entry) => {
-        if (actionInFlightRef.current) return
+        if (actionInFlightRef.current || purgeConfirmation !== entry.sessionId) return
         actionInFlightRef.current = true
         setBusySessionId(entry.sessionId)
         setActionError(undefined)
@@ -2109,6 +2114,8 @@ window.__ModuleLoader__.load({
             onChange: (event) => {
               setQuery(event.target.value)
               setSelectedSessionIds([])
+              setConfirmSessionId(undefined)
+              setPurgeConfirmation('')
               setConfirmBulkPurge(false)
             },
           }),
@@ -2248,6 +2255,7 @@ window.__ModuleLoader__.load({
                   disabled: busy,
                   onClick: () => {
                     setConfirmSessionId(entry.sessionId)
+                    setPurgeConfirmation('')
                     setActionError(undefined)
                   },
                 }, t('trash.purge')))
@@ -2257,6 +2265,19 @@ window.__ModuleLoader__.load({
                     'div',
                     { className: 'dshSessionDelete_trashConfirm', key: 'confirm' },
                     h('div', { className: 'dshSessionDelete_warning' }, t('trash.confirmPurgeHint')),
+                    h('label', { className: 'dshSessionDelete_trashConfirmField' },
+                      h('span', null, t('trash.typeSessionId', { sessionId: entry.sessionId })),
+                      h('input', {
+                        type: 'text',
+                        className: 'dshSessionDelete_input',
+                        value: purgeConfirmation,
+                        autoComplete: 'off',
+                        autoCapitalize: 'off',
+                        spellCheck: false,
+                        'aria-label': t('trash.confirmSessionId'),
+                        onChange: (event) => setPurgeConfirmation(event.target.value),
+                      }),
+                    ),
                     h('div', { className: 'dshSessionDelete_trashActions' },
                       h(adapter.Button, {
                         type: 'button',
@@ -2265,6 +2286,7 @@ window.__ModuleLoader__.load({
                         disabled: busy,
                         onClick: () => {
                           setConfirmSessionId(undefined)
+                          setPurgeConfirmation('')
                         },
                       }, t('trash.cancel')),
                       h(adapter.Button, {
@@ -2272,7 +2294,7 @@ window.__ModuleLoader__.load({
                         variant: 'outline',
                         size: 'small',
                         className: 'dshSessionDelete_deleteAction--permanent',
-                        disabled: busy,
+                        disabled: busy || purgeConfirmation !== entry.sessionId,
                         onClick: () => runPurge(entry),
                       }, t('trash.confirm')),
                     ),
