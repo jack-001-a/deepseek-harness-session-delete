@@ -19,6 +19,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Verify that the target path is actually absent after a filesystem removal resolves; fail closed if it remains or cannot be checked, and report the actual number of removal attempts.
 - Assert resolved CSS Grid column counts in Chromium instead of matching authored `minmax()` syntax against computed pixel values.
 - Render an unavailable-cleanup-date fallback for timestamps outside JavaScript's representable Date range instead of allowing a UI exception.
 

@@ -2093,9 +2093,21 @@ class SessionDeleteService {
    */
   async removeWithRetries(target, sessionId) {
     let lastFailure
+    let attempts = 0
     for (let attempt = 0; attempt < REMOVE_ATTEMPTS; attempt++) {
+      attempts += 1
       try {
         await this.removeArtifact(target)
+        // A successful rm() call is not enough to claim deletion: providers,
+        // test doubles, or a concurrent filesystem mutation can leave an entry
+        // at the requested path. Confirm absence before releasing accounting.
+        // Treat an unverifiable postcondition as a hard failure; do not retry
+        // against a path that may now belong to a different artifact.
+        if (await this.pathExists(target)) {
+          const error = new Error('The filesystem entry still exists or its absence could not be verified after removal.')
+          error.code = 'EIO'
+          throw error
+        }
         return
       } catch (error) {
         lastFailure = error
@@ -2109,7 +2121,7 @@ class SessionDeleteService {
     throw new SessionDeleteError(
       'session-delete/io',
       `sessionDelete: removing the log of session "${sessionId}" failed: ${reason}`,
-      { sessionId, path: target, attempts: REMOVE_ATTEMPTS },
+      { sessionId, path: target, attempts },
     )
   }
 

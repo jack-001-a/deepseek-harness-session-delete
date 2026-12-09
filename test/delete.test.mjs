@@ -715,6 +715,38 @@ test('non-retryable failure: reports io immediately instead of retrying', async 
   assert.equal(attempts, 1)
 })
 
+test('a remover that returns successfully but leaves the artifact is not reported as a deletion', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const accounted = []
+  const h = harness({
+    ...storedTarget(store),
+    registry: {
+      list: () => [],
+      unpinSession: async () => accounted.push('unpin'),
+      unarchiveSession: async () => accounted.push('unarchive'),
+    },
+    config: { mode: 'permanent' },
+  })
+  let attempts = 0
+  h.service.removeArtifact = async () => {
+    attempts += 1
+    // Simulate a filesystem provider that resolves without removing the path.
+  }
+
+  await assert.rejects(h.service.delete(SESSION_ID), (error) => {
+    assert.equal(error.code, 'session-delete/io')
+    assert.equal(error.details.attempts, 1, 'the failure details must report actual attempts')
+    assert.match(error.message, /still exists|absence could not be verified/)
+    return true
+  })
+
+  assert.equal(attempts, 1, 'an unverifiable postcondition must not retry against a possibly replaced path')
+  assert.equal((await stat(store.log)).isFile(), true, 'the session log must remain on disk')
+  assert.deepEqual(accounted, [], 'workspace accounting must remain intact')
+  assert.deepEqual(h.calls.emitted, [], 'a failed physical deletion must not announce success')
+})
+
 test('already deleted: a second call reports not-found rather than claiming a removal', async () => {
   const store = await makeStore()
   const target = storedTarget(store)

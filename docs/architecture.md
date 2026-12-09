@@ -128,6 +128,12 @@ The artifact move is the durable commit point. A failure before it must leave
 workspace accounting untouched. Once the artifact has moved, later cleanup is
 best-effort and logged rather than misreported as a failed file deletion.
 
+Before an irreversible removal is reported as successful, the Host verifies that
+the target path is absent. If the remover resolves while the path remains, or
+the Host cannot verify absence, the operation fails closed and leaves workspace
+accounting intact. This postcondition failure is not retried because the path
+may have been replaced by a different artifact.
+
 ### Storage path rules
 
 - The Host store's own root is the trust anchor. Never derive the root from
