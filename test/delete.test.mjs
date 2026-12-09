@@ -698,6 +698,23 @@ test('Trash names escape Windows device basenames even when session ids include 
   }
 })
 
+test('stored deletion remains successful and audited as partial when the removal event throws', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const h = harness({ ...storedTarget(store), config: { mode: 'permanent' } })
+  h.ctx.emit = () => { throw new Error('event listener unavailable') }
+
+  const outcome = await h.service.delete(SESSION_ID)
+
+  assert.equal(outcome.removed, true, 'event delivery must not reverse a completed filesystem deletion')
+  assert.equal(outcome.purged, true)
+  await assert.rejects(stat(store.log), (error) => error.code === 'ENOENT')
+  assert.ok(h.calls.warnings.some(message => message.includes('event listener unavailable')))
+  const successRecord = (await auditLines(store)).filter((record) => record.action === 'delete').at(-1)
+  assert.equal(successRecord.ok, true)
+  assert.equal(successRecord.partial, true, 'the event-delivery failure must be visible in the audit trail')
+})
+
 test('busy session: refuses before any mutation and names the work', async () => {
   const h = harness({
     ...storedTarget(join(tmpdir(), 'never-touched')),

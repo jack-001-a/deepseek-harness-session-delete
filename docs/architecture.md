@@ -127,8 +127,9 @@ operation lock. The operation follows this order:
 9. Append a metadata-only audit record and return the actual outcome.
 
 The artifact move is the durable commit point. A failure before it must leave
-workspace accounting untouched. Once the artifact has moved, later cleanup is
-best-effort and logged rather than misreported as a failed file deletion.
+workspace accounting untouched. Once the artifact has moved, later cleanup and
+the stored-session removal announcement are best-effort; failures are logged
+and audited as partial rather than misreported as failed file deletion.
 
 Before an irreversible removal is reported as successful, the Host verifies that
 the target path is absent. If the remover resolves while the path remains, or

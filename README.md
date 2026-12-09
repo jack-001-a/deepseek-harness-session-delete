@@ -290,9 +290,9 @@ before anything becomes user-visible:
   id, outcome and timestamp — to `audit.jsonl` next to the trash. Failed
   filesystem removals also record the stable error code, operation mode and
   actual attempt count. Successful file removal followed by incomplete
-  workspace, projection-cache or supported attachment-owner cleanup is marked
-  `partial`; an unavailable optional Host callback is not treated as a failure.
-  Partial restore recovery is marked explicitly too. Conversation content and
+  workspace, projection-cache, supported attachment-owner or removal-event
+  cleanup is marked `partial`; an unavailable optional Host callback is not
+  treated as a failure. Partial restore recovery is marked explicitly too. Conversation content and
   artifact paths are never written to the trail, and the file is trimmed to
   its newest records so it cannot grow without bound.
 

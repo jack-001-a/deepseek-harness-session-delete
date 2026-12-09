@@ -1463,8 +1463,16 @@ class SessionDeleteService {
       }
 
       // 8. A live session announces its own removal through `session/disposed`;
-      //    a stored one has no such event, so announce it here.
-      if (!live) ctx.emit('api-session/removed', sessionId)
+      //    a stored one has no such event. Listener errors cannot undo the
+      //    filesystem commit, so preserve success and audit them as partial.
+      if (!live) {
+        try {
+          ctx.emit('api-session/removed', sessionId)
+        } catch (error) {
+          cleanupPartial = true
+          ctx.logger?.warn(`sessionDelete: announcing removal of "${sessionId}" failed after the artifact was removed: ${String(error)}`)
+        }
+      }
 
       await this.audit('delete', sessionId, true, {
         children: childrenCount,
