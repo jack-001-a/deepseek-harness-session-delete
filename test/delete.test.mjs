@@ -477,6 +477,31 @@ test('permanent deletion remains successful when attachment-owner notification f
   )
 })
 
+test('a failed manual Trash purge is audited with its actual removal attempts', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const h = harness({ ...storedTarget(store) })
+  await h.service.delete(SESSION_ID)
+  h.service.removeArtifact = async () => {
+    const error = new Error('read-only filesystem')
+    error.code = 'EROFS'
+    throw error
+  }
+
+  await assert.rejects(h.service.purge(SESSION_ID), (error) => {
+    assert.equal(error.code, 'session-delete/io')
+    assert.equal(error.details.attempts, 1)
+    return true
+  })
+
+  const trail = await auditLines(store)
+  assert.equal(trail.at(-1).action, 'purge')
+  assert.equal(trail.at(-1).ok, false)
+  assert.equal(trail.at(-1).code, 'session-delete/io')
+  assert.equal(trail.at(-1).attempts, 1)
+  assert.equal((await h.service.listTrash()).entries.length, 1, 'a failed purge must leave its Trash entry retryable')
+})
+
 test('manual Trash purge remains successful when attachment-owner notification fails', async () => {
   const store = await makeStore()
   const h = harness({
@@ -745,6 +770,11 @@ test('a remover that returns successfully but leaves the artifact is not reporte
   assert.equal((await stat(store.log)).isFile(), true, 'the session log must remain on disk')
   assert.deepEqual(accounted, [], 'workspace accounting must remain intact')
   assert.deepEqual(h.calls.emitted, [], 'a failed physical deletion must not announce success')
+  const trail = await auditLines(store)
+  assert.equal(trail.at(-1).action, 'delete')
+  assert.equal(trail.at(-1).ok, false)
+  assert.equal(trail.at(-1).code, 'session-delete/io')
+  assert.equal(trail.at(-1).attempts, 1, 'the audit trail must record the actual removal attempt count')
 })
 
 test('already deleted: a second call reports not-found rather than claiming a removal', async () => {

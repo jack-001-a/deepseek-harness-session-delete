@@ -1476,6 +1476,7 @@ class SessionDeleteService {
       await this.audit('delete', sessionId, false, {
         code: typeof error?.code === 'string' ? error.code : 'session-delete/io',
         mode,
+        attempts: Number.isSafeInteger(error?.details?.attempts) ? error.details.attempts : undefined,
       })
       throw error
     } finally {
@@ -3100,24 +3101,36 @@ class SessionDeleteService {
         { sessionId },
       )
     }
-    let trashRoot
     try {
-      trashRoot = await this.resolveTrashRoot()
-      if (trashRoot === undefined) throw new Error('The Session Store root is unavailable.')
-      await assertSafeTrashEntryDirectory(trashRoot, entry.path)
+      let trashRoot
+      try {
+        trashRoot = await this.resolveTrashRoot()
+        if (trashRoot === undefined) throw new Error('The Session Store root is unavailable.')
+        await assertSafeTrashEntryDirectory(trashRoot, entry.path)
+      } catch (error) {
+        throw new SessionDeleteError(
+          'session-delete/trash-unavailable',
+          `sessionDelete: the Trash entry for "${sessionId}" is no longer in a verified Trash directory; nothing was purged`,
+          { sessionId, reason: error instanceof Error ? error.message : String(error) },
+        )
+      }
+      await this.removeWithRetries(entry.path, sessionId)
+      await this.removeProjectionCache(sessionId)
+      await this.releaseAttachmentOwnersAfterPurge(sessionId)
+      this.forgetTrashEntry(entry.trashId)
+      await this.audit('purge', sessionId, true, { mode: this.mode })
+      return { sessionId, purged: true }
     } catch (error) {
-      throw new SessionDeleteError(
-        'session-delete/trash-unavailable',
-        `sessionDelete: the Trash entry for "${sessionId}" is no longer in a verified Trash directory; nothing was purged`,
-        { sessionId, reason: error instanceof Error ? error.message : String(error) },
-      )
+      // Keep failed manual purges visible in the same bounded audit trail as
+      // failed conversation deletions; never turn an audit failure into a
+      // different purge outcome.
+      await this.audit('purge', sessionId, false, {
+        code: typeof error?.code === 'string' ? error.code : 'session-delete/io',
+        mode: this.mode,
+        attempts: Number.isSafeInteger(error?.details?.attempts) ? error.details.attempts : undefined,
+      })
+      throw error
     }
-    await this.removeWithRetries(entry.path, sessionId)
-    await this.removeProjectionCache(sessionId)
-    await this.releaseAttachmentOwnersAfterPurge(sessionId)
-    this.forgetTrashEntry(entry.trashId)
-    await this.audit('purge', sessionId, true, { mode: this.mode })
-    return { sessionId, purged: true }
   }
 
   /**
@@ -3684,6 +3697,11 @@ class SessionDeleteService {
         this[OWNER_SERVICES].logger?.warn(
           `sessionDelete: purging the expired trash entry "${entry.trashId}" failed: ${String(error)}`,
         )
+        await this.audit('purge', entry.sessionId, false, {
+          code: typeof error?.code === 'string' ? error.code : 'session-delete/io',
+          mode: this.mode,
+          attempts: Number.isSafeInteger(error?.details?.attempts) ? error.details.attempts : undefined,
+        })
       }
     }
     return purged
@@ -3727,6 +3745,7 @@ class SessionDeleteService {
       ...(typeof extra.code === 'string' ? { code: extra.code } : {}),
       ...(typeof extra.children === 'number' ? { children: extra.children } : {}),
       ...(typeof extra.mode === 'string' ? { mode: extra.mode } : {}),
+      ...(Number.isSafeInteger(extra.attempts) && extra.attempts > 0 ? { attempts: extra.attempts } : {}),
       ...(extra.partial === true ? { partial: true } : {}),
     }
     const line = JSON.stringify(record) + '\n'

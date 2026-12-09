@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Record actual filesystem-removal attempt counts in bounded audit metadata, including failed manual purges and retention sweeps.
+
 ### Added
 
 - Show when each trashed conversation becomes eligible for retention cleanup, using the same fixed 24-hour day calculation as the Host sweep; cover the timestamp in client tests.

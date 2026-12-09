@@ -28,7 +28,9 @@ resolution constraints described in the module header.
 ## Audit trail integrity
 
 The trail is also capped at 1 MiB on disk, and each serialized record
-is limited to 8 KiB. Appends that would exceed either budget are skipped
+is limited to 8 KiB. Failed delete and purge records include the stable error code
+and, when a filesystem removal was attempted, the actual bounded attempt count.
+The trail remains metadata-only and never stores file contents or absolute paths. Appends that would exceed either budget are skipped
 without affecting the Session mutation. Reads enforce the same 1 MiB ceiling
 using a bounded file-handle read, including when another process appends while
 the file is being read.
