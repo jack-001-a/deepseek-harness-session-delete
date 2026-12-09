@@ -15,6 +15,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Show when each trashed conversation becomes eligible for retention cleanup, using the same fixed 24-hour day calculation as the Host sweep; cover the timestamp in client tests.
 - Require the exact full Session id before a single-item Trash purge, and keep the destructive action disabled for mismatches; bulk purge retains its separate count-based confirmation.
 - Extend the two-process real-Harness persistence matrix to the pinned 0.2.3-alpha.4 release.
+- Cover failed retention-sweep purges with a regression test that verifies retryable Trash state and the actual removal-attempt count in audit metadata.
 - Extend the Chromium visual contract to cover desktop and mobile Trash layout geometry, metadata stacking, and horizontal overflow; publish the additional screenshots from CI.
 
 ### Changed

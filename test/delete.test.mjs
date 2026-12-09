@@ -502,6 +502,34 @@ test('a failed manual Trash purge is audited with its actual removal attempts', 
   assert.equal((await h.service.listTrash()).entries.length, 1, 'a failed purge must leave its Trash entry retryable')
 })
 
+test('retention sweep audits failed purges with their actual removal attempts', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const h = harness({ ...storedTarget(store), config: { retentionDays: 1 } })
+  const deleted = await h.service.delete(SESSION_ID)
+  const expired = trashEntry(store, deleted.trashId)
+  const manifest = JSON.parse(await readFile(join(expired, 'meta.json'), 'utf8'))
+  manifest.deletedAt = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
+  await writeFile(join(expired, 'meta.json'), JSON.stringify(manifest))
+  h.service.removeArtifact = async () => {
+    const error = new Error('read-only filesystem')
+    error.code = 'EROFS'
+    throw error
+  }
+
+  const listed = await h.service.listTrash()
+
+  assert.equal(listed.entries.length, 1, 'a failed retention purge must remain visible and retryable')
+  assert.equal(listed.entries[0].sessionId, SESSION_ID)
+  await stat(expired)
+  const trail = await auditLines(store)
+  const failedPurge = trail.filter((record) => record.action === 'purge').at(-1)
+  assert.ok(failedPurge, 'the failed retention purge must be audited')
+  assert.equal(failedPurge.ok, false)
+  assert.equal(failedPurge.code, 'session-delete/io')
+  assert.equal(failedPurge.attempts, 1)
+})
+
 test('manual Trash purge remains successful when attachment-owner notification fails', async () => {
   const store = await makeStore()
   const h = harness({
