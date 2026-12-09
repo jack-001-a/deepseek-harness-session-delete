@@ -824,7 +824,7 @@ class SessionDeleteService {
    */
   async releaseAttachmentOwnersAfterPurge(sessionId) {
     const fileUploads = this[OWNER_SERVICES].fileUploads
-    if (typeof fileUploads?.onSessionPermanentlyPurged !== 'function') return false
+    if (typeof fileUploads?.onSessionPermanentlyPurged !== 'function') return undefined
     try {
       return await fileUploads.onSessionPermanentlyPurged(sessionId) === true
     } catch (error) {
@@ -1437,26 +1437,40 @@ class SessionDeleteService {
       await this.releaseHostWriteHandle(hostWriteHandle, sessionId)
       hostWriteHandle = undefined
 
+      // The artifact is gone. Later cleanup remains fail-soft, but a failed
+      // cleanup is recorded as partial so the audit trail distinguishes it
+      // from a fully completed deletion.
+      let cleanupPartial = false
+
       // Only an irreversible artifact removal releases attachment owners.
       // Moving a transcript to Trash keeps it restorable, so it keeps its owners.
-      if (removal.purged === true) await this.releaseAttachmentOwnersAfterPurge(sessionId)
+      if (removal.purged === true) {
+        const ownersReleased = await this.releaseAttachmentOwnersAfterPurge(sessionId)
+        if (ownersReleased === false) cleanupPartial = true
+      }
 
       // 6. Release the durable workspace accounting. Fail-soft: the artifact
       //    is already gone, so a stale membership must not fail the deletion.
-      await this.releaseWorkspaceAccounting(sessionId)
+      const accountingReleased = await this.releaseWorkspaceAccounting(sessionId)
+      if (!accountingReleased) cleanupPartial = true
 
       // 7. A recoverable Trash move retains the projection cache so a later
       //    cold Session list can still show the original title after Restore.
       //    Only irreversible removal may discard that metadata.
       if (mode === 'permanent' || removal.purged === true) {
-        await this.removeProjectionCache(sessionId)
+        const projectionRemoved = await this.removeProjectionCache(sessionId)
+        if (!projectionRemoved) cleanupPartial = true
       }
 
       // 8. A live session announces its own removal through `session/disposed`;
       //    a stored one has no such event, so announce it here.
       if (!live) ctx.emit('api-session/removed', sessionId)
 
-      await this.audit('delete', sessionId, true, { children: childrenCount, mode })
+      await this.audit('delete', sessionId, true, {
+        children: childrenCount,
+        mode,
+        partial: cleanupPartial,
+      })
 
       return {
         sessionId,
@@ -3115,10 +3129,13 @@ class SessionDeleteService {
         )
       }
       await this.removeWithRetries(entry.path, sessionId)
-      await this.removeProjectionCache(sessionId)
-      await this.releaseAttachmentOwnersAfterPurge(sessionId)
+      const projectionRemoved = await this.removeProjectionCache(sessionId)
+      const ownersReleased = await this.releaseAttachmentOwnersAfterPurge(sessionId)
       this.forgetTrashEntry(entry.trashId)
-      await this.audit('purge', sessionId, true, { mode: this.mode })
+      await this.audit('purge', sessionId, true, {
+        mode: this.mode,
+        partial: !projectionRemoved || ownersReleased === false,
+      })
       return { sessionId, purged: true }
     } catch (error) {
       // Keep failed manual purges visible in the same bounded audit trail as
@@ -3686,10 +3703,13 @@ class SessionDeleteService {
           if (trashRoot === undefined) throw new Error('The Session Store root is unavailable.')
           await assertSafeTrashEntryDirectory(trashRoot, current.path)
           await this.removeWithRetries(current.path, current.sessionId)
-          await this.removeProjectionCache(current.sessionId)
-          await this.releaseAttachmentOwnersAfterPurge(current.sessionId)
+          const projectionRemoved = await this.removeProjectionCache(current.sessionId)
+          const ownersReleased = await this.releaseAttachmentOwnersAfterPurge(current.sessionId)
           this.forgetTrashEntry(current.trashId)
-          await this.audit('purge', current.sessionId, true, { mode: this.mode })
+          await this.audit('purge', current.sessionId, true, {
+            mode: this.mode,
+            partial: !projectionRemoved || ownersReleased === false,
+          })
           return true
         })
         if (didPurge) purged.push(entry.sessionId)

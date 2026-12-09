@@ -9,6 +9,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 ### Fixed
 
 - Record actual filesystem-removal attempt counts in bounded audit metadata, including failed permanent deletes, manual purges and retention sweeps; test the full retry count.
+- Mark successful deletions as partial in the audit trail when workspace, projection-cache or supported attachment-owner cleanup remains incomplete; distinguish an absent optional Host callback from a callback failure.
 
 ### Added
 

@@ -221,8 +221,10 @@ sessions. Session Delete invokes the optional Host callback
 delete, explicit Trash purge, or retention sweep has removed the Session
 artifact. Trash and Restore preserve owners. If the callback fails, the plugin
 logs the failure and leaves a conservative stale owner; the already-completed
-Session deletion remains successful. The callback releases ownership records
-only; it does not unlink provider objects. The inspected Harness upstream
+Session deletion remains successful. When supported cleanup fails, the
+successful delete/purge audit record is marked `partial`; absence of the
+optional callback is not treated as a failure. The callback releases ownership
+records only; it does not unlink provider objects. The inspected Harness upstream
 baseline does not include the matching SQLite ledger or owner-release adapter,
 so the optional callback is a no-op there. See [Attachment lifecycle](attachment-lifecycle.md),
 the [reference-aware GC RFC](attachment-gc-rfc.md), and the [Host Attachment

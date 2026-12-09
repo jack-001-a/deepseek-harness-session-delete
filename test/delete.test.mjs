@@ -475,6 +475,40 @@ test('permanent deletion remains successful when attachment-owner notification f
     h.calls.warnings.some(message => message.includes('attachment-owner release failed') && message.includes('attachment ledger unavailable')),
     'a stale attachment owner must be reported as a safe leak',
   )
+  const successRecord = (await auditLines(store)).filter((record) => record.action === 'delete').at(-1)
+  assert.equal(successRecord.ok, true, 'the deleted Session remains a successful deletion')
+  assert.equal(successRecord.partial, true, 'the audit must flag the failed owner-release cleanup')
+})
+
+test('permanent deletion audits incomplete workspace and projection cleanup as partial', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  const cache = new Map([[SESSION_ID, { rows: { title: 'Stale title' } }]])
+  const registry = {
+    list: () => [{
+      record: { sessionIds: [SESSION_ID] },
+      detachSession: async () => { throw new Error('workspace registry unavailable') },
+    }],
+    unpinSession: async () => {},
+    unarchiveSession: async () => {},
+  }
+  const h = harness({
+    ...storedTarget(store),
+    registry,
+    services: cacheServices(cache, () => { throw new Error('projection cache unavailable') }),
+    config: { mode: 'permanent' },
+  })
+
+  const outcome = await h.service.delete(SESSION_ID)
+
+  assert.equal(outcome.purged, true)
+  await assert.rejects(stat(store.log), (error) => error.code === 'ENOENT')
+  assert.equal(cache.has(SESSION_ID), true, 'the injected cache failure should leave the stale row')
+  assert.ok(h.calls.warnings.some(message => message.includes('workspace registry unavailable')))
+  assert.ok(h.calls.warnings.some(message => message.includes('projection cache unavailable')))
+  const successRecord = (await auditLines(store)).filter((record) => record.action === 'delete').at(-1)
+  assert.equal(successRecord.ok, true, 'post-delete cleanup must not reverse a completed file deletion')
+  assert.equal(successRecord.partial, true, 'the audit must mark incomplete post-delete cleanup')
 })
 
 test('a failed manual Trash purge is audited with its actual removal attempts', async (t) => {
@@ -547,6 +581,9 @@ test('manual Trash purge remains successful when attachment-owner notification f
   assert.deepEqual(outcome, { sessionId: SESSION_ID, purged: true })
   await assert.rejects(stat(trashEntry(store, deleted.trashId)), (error) => error.code === 'ENOENT')
   assert.ok(h.calls.warnings.some(message => message.includes('provider busy')))
+  const successRecord = (await auditLines(store)).filter((record) => record.action === 'purge').at(-1)
+  assert.equal(successRecord.ok, true)
+  assert.equal(successRecord.partial, true, 'the audit must flag the failed owner-release cleanup')
 })
 
 test('retention sweep continues after attachment-owner notification fails', async () => {
@@ -571,6 +608,9 @@ test('retention sweep continues after attachment-owner notification fails', asyn
   assert.deepEqual(purged.entries, [])
   await assert.rejects(stat(expired), (error) => error.code === 'ENOENT')
   assert.ok(h.calls.warnings.some(message => message.includes('provider unavailable')))
+  const successRecord = (await auditLines(store)).filter((record) => record.action === 'purge').at(-1)
+  assert.equal(successRecord.ok, true)
+  assert.equal(successRecord.partial, true, 'the retention sweep must preserve its incomplete-cleanup status')
 })
 
 test('Trash and later purge leave provider-owned attachment objects and aliases intact', async () => {
