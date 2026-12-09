@@ -72,6 +72,7 @@ function harness(options = {}) {
     },
     emit: (name, payload) => {
       calls.emitted.push([name, payload])
+      return options.emit?.(name, payload)
     },
     on: (event, callback) => {
       if (event === 'ready') calls.ready = callback
@@ -701,8 +702,11 @@ test('Trash names escape Windows device basenames even when session ids include 
 test('stored deletion remains successful and audited as partial when the removal event throws', async (t) => {
   const store = await makeStore()
   t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
-  const h = harness({ ...storedTarget(store), config: { mode: 'permanent' } })
-  h.ctx.emit = () => { throw new Error('event listener unavailable') }
+  const h = harness({
+    ...storedTarget(store),
+    config: { mode: 'permanent' },
+    emit: () => { throw new Error('event listener unavailable') },
+  })
 
   const outcome = await h.service.delete(SESSION_ID)
 
