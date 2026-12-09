@@ -10,11 +10,10 @@ on:
   workflow_dispatch:
   workflow_call: {}
 
-# Keep main-branch runs alive: the pinned Harness builds and two-process
-# integration jobs are intentionally expensive and should finish with evidence.
-# Pull-request runs may be superseded by newer commits to the same PR.
+# Keep push runs isolated by commit so queued matrices cannot block the newest
+# validation. Pull-request runs share a group so newer commits can supersede them.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
