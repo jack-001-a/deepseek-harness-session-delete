@@ -287,9 +287,11 @@ before anything becomes user-visible:
   `partial` marker, never as an unqualified success and never as a thrown
   error that would suggest nothing came back.
 - **Everything is audited.** Each mutation appends one record — action, session
-  id, outcome, timestamp — to `audit.jsonl` next to the trash. Conversation
-  content is never written to it, and the file is trimmed to its newest
-  records so it cannot grow without bound.
+  id, outcome and timestamp — to `audit.jsonl` next to the trash. Failed
+  filesystem removals also record the stable error code, operation mode and
+  actual attempt count; partial restore recovery is marked explicitly.
+  Conversation content and artifact paths are never written to the trail, and
+  the file is trimmed to its newest records so it cannot grow without bound.
 
 ## Error codes
 

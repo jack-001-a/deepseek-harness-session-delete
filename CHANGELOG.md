@@ -8,7 +8,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
-- Record actual filesystem-removal attempt counts in bounded audit metadata, including failed manual purges and retention sweeps.
+- Record actual filesystem-removal attempt counts in bounded audit metadata, including failed permanent deletes, manual purges and retention sweeps; test the full retry count.
 
 ### Added
 

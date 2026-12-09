@@ -701,11 +701,21 @@ test('io failure: aborts before accounting and cache, leaving the log intact', a
     throw error
   }
 
-  await assert.rejects(h.service.delete(SESSION_ID), (error) => error.code === 'session-delete/io')
+  await assert.rejects(h.service.delete(SESSION_ID), (error) => {
+    assert.equal(error.code, 'session-delete/io')
+    assert.equal(error.details.attempts, 8)
+    return true
+  })
   assert.equal(attempts, 8, 'a transient failure must consume the whole retry budget')
   assert.ok((await stat(store.log)).isFile(), 'the log must survive a failed deletion')
   assert.deepEqual(accounted, [], 'accounting and cache must not be released before the log is gone')
   assert.deepEqual(h.calls.emitted, [], 'a failed deletion must not announce a removal')
+  const failedDelete = (await auditLines(store)).filter((record) => record.action === 'delete').at(-1)
+  assert.ok(failedDelete, 'the failed permanent deletion must be audited')
+  assert.equal(failedDelete.ok, false)
+  assert.equal(failedDelete.code, 'session-delete/io')
+  assert.equal(failedDelete.mode, 'permanent')
+  assert.equal(failedDelete.attempts, 8, 'the audit trail must retain the full retry count')
 })
 
 test('a failed move leaves the artifact in place and releases nothing', async () => {
