@@ -1869,7 +1869,9 @@ class SessionDeleteService {
       if (
         typeof persistence?.stat === 'function' &&
         this.storeRoot() !== undefined &&
-        (snapshot === undefined || snapshot?.sizeBytes === undefined)
+        snapshot !== undefined &&
+        snapshot?.header?.id === sessionId &&
+        snapshot?.sizeBytes === undefined
       ) {
         return undefined
       }
