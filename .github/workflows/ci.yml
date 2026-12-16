@@ -40,8 +40,8 @@ jobs:
       - name: Check JavaScript syntax
         run: npm run check
 
-      - name: Run the test suite
-        run: npm test
+      - name: Run the test suite with coverage reporting
+        run: npm run test:coverage
 
       - name: Verify the package manifest
         run: |
