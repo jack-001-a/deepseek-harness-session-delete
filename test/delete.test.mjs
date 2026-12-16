@@ -50,7 +50,7 @@ function harness(options = {}) {
     // The shipped JSONL backend publishes its root; the plugin uses it as
     // the anchor of every containment check.
     root: options.root,
-    config: options.persistenceConfig ?? (typeof options.root === 'string' ? { root: options.root } : undefined),
+    config: options.persistenceConfig,
     stat: options.stat ?? (async () => undefined),
     list: options.list ?? (async () => []),
     locate: options.locate ?? (() => ({ kind: 'jsonl', path: join(options.dir ?? tmpdir(), 'session.4.jsonl') })),
