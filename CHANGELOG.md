@@ -6,6 +6,17 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Changed
+
+- Prefer the public Harness 0.3 SessionPersistence snapshot location and provider config root; retain guarded 0.2 locator/root compatibility.
+- Register the Session delete action through the structured `contextMenus` service, preserving the legacy Session-menu Slot as a fallback.
+- Expand the declared Harness range through 0.3.0-rc.2 (with 0.2.2-rc.4 as the minimum because it ships the structured context-menu package) and include that client package in the browser injection list.
+
+### Added
+
+- Add unit coverage for 0.3 `stat().location` and `config.root` without a legacy locator.
+- Add a pinned 0.3.0-rc.2 two-process persistence and real Web/Chromium UI lane to CI.
+
 ### Fixed
 
 - Record actual filesystem-removal attempt counts in bounded audit metadata, including failed permanent deletes, manual purges and retention sweeps; test the full retry count.

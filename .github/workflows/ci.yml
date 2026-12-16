@@ -138,6 +138,8 @@ jobs:
             ref: "4b399c39a6d1479cd84ca591b4d7c88e24d38a96"
           - version: "0.2.3-alpha.4"
             ref: "da0d9842537f4ce472691d53ad9467eaa5a0b0a8"
+          - version: "0.3.0-rc.2"
+            ref: "3c8592f5417a5cb74e52832ac656260f3a3b58ee"
     steps:
       - name: Check out Session Delete
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -168,17 +170,17 @@ jobs:
         run: pnpm install --frozen-lockfile
 
       - name: Build the upstream native system addon
-        if: matrix.harness.version != '0.2.3-alpha.2'
+        if: matrix.harness.version != '0.2.3-alpha.2' && matrix.harness.version != '0.3.0-rc.2'
         working-directory: deepseek-harness
         run: pnpm run build:native-system
 
       - name: Build the upstream Host libraries
-        if: matrix.harness.version != '0.2.3-alpha.2'
+        if: matrix.harness.version != '0.2.3-alpha.2' && matrix.harness.version != '0.3.0-rc.2'
         working-directory: deepseek-harness
         run: pnpm exec tsx scripts/compile-referenced-projects.ts host-libraries
 
       - name: Build the official Host, Client and Web artifact graph
-        if: matrix.harness.version == '0.2.3-alpha.2'
+        if: matrix.harness.version == '0.2.3-alpha.2' || matrix.harness.version == '0.3.0-rc.2'
         working-directory: deepseek-harness
         run: pnpm run build:artifacts
 
@@ -190,12 +192,12 @@ jobs:
         run: node scripts/run-harness-session-delete-e2e.mjs
 
       - name: Install Chromium for the real Harness Web UI
-        if: matrix.harness.version == '0.2.3-alpha.2'
+        if: matrix.harness.version == '0.2.3-alpha.2' || matrix.harness.version == '0.3.0-rc.2'
         working-directory: deepseek-harness
         run: pnpm --filter @deepseek-ai/dsh-web-frontend exec playwright install --with-deps chromium
 
       - name: Exercise Session Delete in the real Harness Web UI
-        if: matrix.harness.version == '0.2.3-alpha.2'
+        if: matrix.harness.version == '0.2.3-alpha.2' || matrix.harness.version == '0.3.0-rc.2'
         env:
           DSH_HARNESS_ROOT: ${{ github.workspace }}/deepseek-harness
         run: node scripts/run-harness-session-delete-ui-e2e.mjs

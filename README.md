@@ -22,7 +22,7 @@ also makes clear that shared attachments and workspace files are retained.
 
 | Where | What |
 |---|---|
-| Session **"…" menu** | A red **Delete conversation** row, after the shipped pin / rename / fork / archive rows |
+| Session **"…" menu** | A red **Delete conversation** action registered through Harness's structured Session context-menu API, after the shipped Archive action |
 | Session **row hover** | A trash button beside the shipped archive and pin buttons |
 | **Confirmation dialog** | Uses a compact confirmation card, explains recovery and file-retention behavior, and requires an explicit final click for permanent deletion |
 | **After deletion** | Reports what happened, and offers **Restore** and **Delete permanently** on the same dialog |
@@ -56,9 +56,11 @@ after a Session artifact has been irreversibly removed (permanent mode,
 explicit Trash purge, or retention sweep). Moving an artifact to Trash and
 restoring it do not release attachment owners. A callback failure is logged
 as a safe retained-reference leak and does not turn a completed artifact
-deletion into a false failure. The matching Harness provider ledger is still absent in the latest inspected
-`0.2.3-alpha.4` source, so the callback is a no-op there. Neither repository
-enables physical attachment garbage collection.
+deletion into a false failure. The upstream Host releases inspected for this
+compatibility update do not supply a matching provider-owned owner-release
+ledger, so the callback remains a no-op unless an integrating provider
+explicitly implements it. Neither repository enables physical attachment
+garbage collection.
 See [Attachment lifecycle](docs/attachment-lifecycle.md), the [reference-aware
 GC RFC](docs/attachment-gc-rfc.md), the [Host Attachment Reference API
 Proposal](docs/host-attachment-reference-api-proposal.md), and the [executable
@@ -187,7 +189,8 @@ exclusion from this change.
 
 CI runs the plugin and the real Harness JSONL persistence provider in two
 independent Node processes sharing one store (Linux, Node 24), against pinned
-Harness **0.2.2-rc.4**, **0.2.2-rc.5**, **0.2.3-alpha.2** and **0.2.3-alpha.4**.
+Harness **0.2.2-rc.4**, **0.2.2-rc.5**, **0.2.3-alpha.2**, **0.2.3-alpha.4**
+and **0.3.0-rc.2**.
 The tests verify that a peer-held
 native write lease blocks deletion without damaging the session, that deletion
 succeeds after the peer releases the lease while moving `session.lock` with
@@ -380,18 +383,22 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
 
 ## Compatibility
 
-- Manually verified against DeepSeek Harness **0.2.1-rc.2** (Desktop/Web GUI,
-  Windows, Chinese and English UI). The Host-native JSONL write-lease path has
-  two-process CI coverage for **0.2.2-rc.4**, **0.2.2-rc.5**,
-  **0.2.3-alpha.2** and **0.2.3-alpha.4** at pinned upstream commits. This is
-  persistence-layer integration coverage, not full Desktop/Web startup
-  certification for every version.
-- The package declares `engines.dsh: >=0.2.1-rc.2 <0.3.0`. Treat this as the
-  compatibility range, not a claim that every prerelease has been manually
-  exercised. Harness **0.2.3-alpha.2** and **0.2.3-alpha.4** require Node.js **24.22.3+** in the 24.x
-  line or **26.13.1+** in the 26.x line.
-- **No runtime dependencies.** The bundle imports only Node built-ins, and
-  loads nothing from `@deepseek-ai/*` at runtime.
+- A historical Desktop/Web UI verification was performed against DeepSeek
+  Harness **0.2.1-rc.2** (Windows, Chinese and English UI). The current minimum
+  supported version is **0.2.2-rc.4**, the first pinned release in this
+  compatibility matrix with the structured Session context-menu package.
+  The two-process persistence matrix covers **0.2.2-rc.4**, **0.2.2-rc.5**,
+  **0.2.3-alpha.2**, **0.2.3-alpha.4** and **0.3.0-rc.2**. The real Harness
+  Web/Chromium lane runs against **0.2.3-alpha.2** and **0.3.0-rc.2**. These
+  are integration gates, not Desktop packaging certification for every version.
+- The package declares
+  `engines.dsh: >=0.2.2-rc.4 <0.3.0 || >=0.3.0-rc.2 <0.4.0`. Treat this as
+  the supported range, not a claim that every prerelease was manually tested.
+  Harness **0.3.0-rc.2** requires Node.js **24.22.3+** in the 24.x line or
+  **26.13.1+** in the 26.x line.
+- **No additional npm runtime dependencies.** The Host bundle uses Node
+  built-ins; the browser integration uses the Harness-injected primitives and
+  structured context-menu service.
 - It deliberately builds on a few host internals: the session store and
   persistence services, the workspace registry (including `attachSession` and
   the pin/archive sets, which is how a restore puts a conversation back), the
@@ -406,10 +413,12 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
   host build drops `@deepseek-ai/dsh-client-ui-primitives`, the action still
   works with plain elements instead of breaking the sidebar.
 - **Persistence backend support is intentionally narrow.** Deletion requires
-  the provider's per-session `locate()` path and a verifiable store root. On
-  current handle-based Hosts, only the shipped JSONL artifact layout is
-  verified against the native write lease; other handle-backed layouts fail
-  closed. The upstream SQLite provider stores multiple Sessions in one shared
+  a verifiable per-Session location and store root. Harness 0.3 uses the public
+  `stat(sessionId).location` snapshot and `config.root`; Harness 0.2 falls
+  back to the legacy `locate()` and exposed `root`. On handle-based Hosts,
+  only the shipped JSONL artifact layout is verified against the native write
+  lease; other handle-backed layouts fail closed. The upstream SQLite provider
+  stores multiple Sessions in one shared
   `.segments/sessions.sqlite` database and exposes no per-Session deletion or
   retention API, so this plugin intentionally disables deletion for SQLite
   stores rather than unlinking a shared database. See the upstream
@@ -420,8 +429,11 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
 - **Host half** (`index.js`) registers a `sessionDelete` service with a
   `typertRemote` binding and a hand-written Remote method marker, which makes
   the endpoints reachable through the Gateway without generated Typert
-  artifacts. The artifact is located through the store's own `locate()`
-  and checked against the trusted store root, including symlink resolution.
+  artifacts. On Harness 0.3 the artifact comes from the public
+  `sessionPersistence.stat(sessionId).location` snapshot and the trusted root
+  from `sessionPersistence.config.root`; 0.2 retains a guarded fallback to
+  `locate()` and the exposed `root`. Both paths undergo the same canonical
+  containment and symlink checks.
   On current handle-based Hosts, only the shipped JSONL layout is verified
   against the native write lease; unverified handle-backed layouts fail closed
   before a live Session is stopped or detached. In particular, the upstream
@@ -434,10 +446,12 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
   emits the inverse of the deletion's `api-session/removed` event
   (`api-session/added`, with the host's own session summary) so the catalog row
   comes back too.
-- **Browser half** (`client.js`) registers into
-  `sidebar.workspaces.session.menu.item`,
-  `sidebar.workspaces.session.row.action` and `shell.overlay`, and calls the
-  endpoints over the shared connection RPC. The dialog is keyed by the
+- **Browser half** (`client.js`) registers the delete action with the
+  structured `contextMenus` service, contributes its row-hover button through
+  `sidebar.workspaces.session.row.action`, and renders the confirmation in
+  `shell.overlay`. It retains the legacy Session-menu Slot as a fallback for
+  Hosts without the structured service. Endpoints are called over the shared
+  connection RPC. The dialog is keyed by the
   Session it deletes, so one request's in-flight/error/success state never
   leaks into the next. After a restore it asks the session catalog for a
   refresh (when that service exists) so a host that could not build a summary
@@ -521,7 +535,7 @@ npm run test:browser
 
 DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积在磁盘上。这个插件补上了缺失的删除能力，并且按桌面产品的做法来做：**先进回收站，可还原、可彻底删除、有审计记录。**
 
-**新增内容**：会话「…」菜单里的**红色「删除聊天」**、会话行悬停时的垃圾桶按钮，以及一个参考原生桌面体验的确认卡片，显示聊天标题、是否可恢复和文件保留状态；永久删除通过明确的最终确认按钮执行。删除后确认框会原地显示结果，并提供**还原**与**彻底删除**两个后续操作。删除当前正在看的对话后，会在同一工作区重新打开一个新会话。侧边栏「设置」上方新增**回收站管理入口**，显示回收站数量，可按会话名称或 ID 搜索；恢复会话；单条永久删除需输入完整会话 ID，批量永久删除需额外确认选中数量。列表优先显示已保存的对话名称，旧条目回退显示会话 ID 与删除时间，不向浏览器暴露原始文件路径。支持逐项选择或按当前搜索结果批量选择并依次恢复；批量永久删除需要额外的最终确认，处于工作区重挂接待完成状态的条目不会被批量清除，失败条目会保留以便重试。批量操作过程中可以请求在当前宿主事务完成后停止，不会强制中断正在执行的文件操作；未处理条目会继续保持选中。切换搜索词会清空选择，避免误操作隐藏条目。回收站管理器使用可访问的模态对话框：Tab/Shift+Tab 在对话框内循环；没有 Host 操作进行时可按 Escape 关闭，关闭后焦点返回侧边栏入口。Host 操作期间搜索框会暂时禁用，避免清空失败或未处理条目的重试选择。
+**新增内容**：通过 Harness 结构化 Session context-menu API 加入会话「…」菜单的**红色「删除聊天」**（位于原生归档操作之后）、会话行悬停时的垃圾桶按钮，以及一个参考原生桌面体验的确认卡片，显示聊天标题、是否可恢复和文件保留状态；永久删除通过明确的最终确认按钮执行。删除后确认框会原地显示结果，并提供**还原**与**彻底删除**两个后续操作。删除当前正在看的对话后，会在同一工作区重新打开一个新会话。侧边栏「设置」上方新增**回收站管理入口**，显示回收站数量，可按会话名称或 ID 搜索；恢复会话；单条永久删除需输入完整会话 ID，批量永久删除需额外确认选中数量。列表优先显示已保存的对话名称，旧条目回退显示会话 ID 与删除时间，不向浏览器暴露原始文件路径。支持逐项选择或按当前搜索结果批量选择并依次恢复；批量永久删除需要额外的最终确认，处于工作区重挂接待完成状态的条目不会被批量清除，失败条目会保留以便重试。批量操作过程中可以请求在当前宿主事务完成后停止，不会强制中断正在执行的文件操作；未处理条目会继续保持选中。切换搜索词会清空选择，避免误操作隐藏条目。回收站管理器使用可访问的模态对话框：Tab/Shift+Tab 在对话框内循环；没有 Host 操作进行时可按 Escape 关闭，关闭后焦点返回侧边栏入口。Host 操作期间搜索框会暂时禁用，避免清空失败或未处理条目的重试选择。
 
 **删除顺序是事务式的**：解析目标 → 拒绝运行中的工作 → 停止并摘除活跃会话 → 在支持新式持久化接口的 Harness 上取得宿主原生写租约 → **把日志移出存储**（移出前先把工作区记账写入回收站清单：所属工作区、显示位置锚点、置顶/归档标记）→ 释放宿主租约 → 释放工作区记账 → 在可恢复回收站模式下保留会话列表投影（包括标题），以便还原时重建原始列表行；仅永久删除、手动彻底清除或保留期清扫后才删除该投影 → 广播移除事件。若另一个 Harness 写入者仍持有会话租约，会返回 `session-delete/locked`，本次不移动文件。
 
@@ -541,7 +555,7 @@ DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积
 
 **审计**：每次删除、还原、彻底删除都会向回收站旁的 `audit.jsonl` 追加一条记录（动作、会话 ID、结果、时间），**不写入任何对话内容**。
 
-**兼容性**：桌面/Web UI 在 DeepSeek Harness `0.2.1-rc.2`（Windows，中英文界面）上验证；真实 Chromium Web UI 测试在 Harness `0.2.3-alpha.2` 的本地 Profile、真实 Host 和 Web 前端中执行；宿主原生 JSONL 写租约已通过针对 Harness `0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.2` 和 `0.2.3-alpha.4` 的双 Node 进程 CI（Linux / Node 24）。零运行时依赖。实现依赖少量宿主内部机制（会话存储/持久化服务、工作区注册表的重新挂接与置顶/归档集合、会话列表状态与 `api-session/added` 事件、投影缓存域、以及 API Gateway 对带 `typertRemote` 绑定的服务的运行时派发），宿主大版本变更时可能需要跟进更新；这些能力都是防御式读取，缺失时只会降级并如实报告。当前 handle-based Host 的删除仅验证过官方 JSONL 会话目录；上游 SQLite provider 将多个会话存入共享数据库，且没有逐会话删除/保留 API，因此插件会禁用该存储上的删除入口，并在 Host 端提前拒绝直接调用，不会先停止或摘除活跃会话。
+**兼容性**：桌面/Web UI 已在 DeepSeek Harness `0.2.1-rc.2`（Windows，中英文界面）上人工验证；双进程 JSONL 写租约 CI 覆盖 `0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.2`、`0.2.3-alpha.4` 和 `0.3.0-rc.2`；真实 Harness Web/Chromium UI CI 覆盖 `0.2.3-alpha.2` 与 `0.3.0-rc.2`（Linux / Node 24）。当前支持范围从 `0.2.2-rc.4` 起：`>=0.2.2-rc.4 <0.3.0 || >=0.3.0-rc.2 <0.4.0`。Harness `0.3.0-rc.2` 要求 Node.js 24.22.3+（24.x）或 26.13.1+（26.x）。没有额外 npm 运行时依赖；Host 使用 Node 内置模块，浏览器端由 Harness 注入结构化 context-menu 服务与 UI primitives。实现依赖少量宿主接口（会话持久化、工作区注册表、会话列表状态与事件、投影缓存和 API Gateway 远程派发），因此宿主接口变化时可能需要适配。0.3 优先从公开的 `sessionPersistence.stat().location` 和 `config.root` 读取文件位置，0.2 兼容路径使用旧 `locate()` / `root`；均会执行相同的路径包含性和符号链接校验。当前 handle-based Host 仅验证官方 JSONL 会话目录；上游 SQLite provider 将多个会话存入共享数据库，且没有逐会话删除/保留 API，因此插件会禁用该存储上的删除入口，并在 Host 端提前拒绝直接调用，不会先停止或摘除活跃会话。
 
 **已知限制**：没有全局 toast（插件无法使用该槽位），确认框内的原地提示即反馈；界面文案仅中英文；旧版 Harness 没有 `sessionPersistence.open()` 时仍只有插件实例间的协作锁；restore 的目标路径尚无宿主级预留接口，因此仍不能阻止另一个 Harness 创建同 ID 会话。双进程测试已验证对端在 Restore 原子提升前创建目标时，双方文件都会保留，但这属于冲突保护而非 ID 预留，冲突仍需后续解决。POSIX 永久删除后会保留空目录中的 `session.lock` 稳定锁文件（不会被会话列表视为有效会话）；从未落盘的空白会话删除后，宿主内存里的 pending 条目可能要等重启才彻底消失。还原的精确程度受宿主 API 限制：显示位置只在锚点仍存在时恢复，否则排到最前；置顶只能前置、无法还原其在置顶集合中的旧顺序；记账恢复失败时需重启后由启动引导重新接管。
 
