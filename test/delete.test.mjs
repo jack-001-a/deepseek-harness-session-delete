@@ -1181,6 +1181,23 @@ test('Harness 0.3 stat().location and config.root work without a legacy locator'
   assert.equal(await h.service.pathExists(store.dir), false)
 })
 
+test('a missing 0.3 stat snapshot is not mistaken for an unmaterialized pending Session', async () => {
+  const store = await makeStore()
+  const h = harness({
+    persistenceConfig: { root: store.root },
+    stat: async () => undefined,
+    locate: undefined,
+  })
+  delete h.ctx.sessionPersistence.locate
+
+  await assert.rejects(h.service.resolveArtifact({ id: SESSION_ID, cwd: store.dir }, SESSION_ID), (error) => {
+    assert.equal(error.code, 'session-delete/unsupported-store')
+    assert.equal(error.details.reason, 'missing-location')
+    return true
+  })
+  assert.ok((await stat(store.log)).isFile(), 'the existing artifact must remain untouched')
+})
+
 test('a store without a locator is refused before stopping or detaching a live Session', async () => {
   const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: tmpdir() } }
   const h = harness({
