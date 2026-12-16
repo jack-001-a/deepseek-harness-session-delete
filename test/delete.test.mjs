@@ -50,6 +50,7 @@ function harness(options = {}) {
     // The shipped JSONL backend publishes its root; the plugin uses it as
     // the anchor of every containment check.
     root: options.root,
+    config: options.persistenceConfig ?? (typeof options.root === 'string' ? { root: options.root } : undefined),
     stat: options.stat ?? (async () => undefined),
     list: options.list ?? (async () => []),
     locate: options.locate ?? (() => ({ kind: 'jsonl', path: join(options.dir ?? tmpdir(), 'session.4.jsonl') })),
@@ -171,6 +172,24 @@ function storedTarget(store) {
     dir: store.dir,
     stat: async () => ({ header: { id: SESSION_ID, cwd: store.dir } }),
     locate: () => ({ kind: 'jsonl', path: join(store.dir, 'session.4.jsonl') }),
+  }
+}
+
+/**
+ * Harness 0.3 exposes the selected artifact through stat().location and keeps
+ * the JSONL root behind the provider's public config.
+ * @param store - the paths of the stored session.
+ * @returns the modern persistence snapshot contract without a legacy locator.
+ */
+function snapshotLocationTarget(store) {
+  return {
+    persistenceConfig: { root: store.root },
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.dir },
+      sizeBytes: 10,
+      location: { kind: 'jsonl', path: store.log },
+    }),
+    locate: undefined,
   }
 }
 
@@ -1142,6 +1161,24 @@ test('permanent deletion re-checks projection cache when a disposal checkpoint r
   assert.equal(outcome.removed, true)
   assert.ok(deletes >= 2, 'the cache row must be re-checked after it reappears')
   assert.equal(cache.has(SESSION_ID), false)
+})
+
+test('Harness 0.3 stat().location and config.root work without a legacy locator', async () => {
+  const store = await makeStore()
+  const h = harness(snapshotLocationTarget(store))
+  delete h.ctx.sessionPersistence.locate
+
+  assert.equal(h.service.storeRoot(), store.root)
+  const described = await h.service.describe()
+  assert.equal(described.canLocate, true)
+  assert.equal(described.supported, true)
+  assert.equal(described.canRestore, true)
+  assert.equal(described.canListTrash, true)
+
+  const outcome = await h.service.delete(SESSION_ID)
+  assert.equal(outcome.trashed, true)
+  assert.equal(await h.service.trashEntryFor(SESSION_ID).then(Boolean), true)
+  assert.equal(await h.service.pathExists(store.dir), false)
 })
 
 test('a store without a locator is refused before stopping or detaching a live Session', async () => {
@@ -2782,8 +2819,8 @@ test('the Remote methods carry signatures the Gateway can parse', async () => {
 
 test('describe reports a store that cannot locate its artifacts', async () => {
   const store = await makeStore()
-  const h = harness({ ...storedTarget(store) })
-  h.ctx.sessionPersistence.locate = undefined
+  const h = harness({ ...storedTarget(store), root: undefined })
+  delete h.ctx.sessionPersistence.locate
 
   const described = await h.service.describe()
   assert.equal(described.canLocate, false)
