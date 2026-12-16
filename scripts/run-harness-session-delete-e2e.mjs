@@ -24,6 +24,17 @@ const packages = {
 async function load(key) {
   return import(pathToFileURL(join(harnessRoot, packages[key], 'lib/index.js')).href)
 }
+
+/** Resolve a stored artifact through the public 0.3 snapshot, with a 0.2 fallback. */
+async function sessionArtifactPath(persistence, sessionId, fallbackHeader) {
+  const snapshot = await persistence.stat(sessionId)
+  if (typeof snapshot?.location?.path === 'string') return snapshot.location.path
+  if (typeof persistence.locate === 'function') {
+    const legacy = persistence.locate.call(persistence, snapshot?.header ?? fallbackHeader)
+    if (typeof legacy?.path === 'string') return legacy.path
+  }
+  throw new Error('The persistence provider did not expose a materialized Session artifact location.')
+}
 function deferred() {
   let resolve
   const promise = new Promise((yes) => { resolve = yes })
@@ -107,8 +118,8 @@ try {
   const persistence = context.sessionPersistence
   assert.ok(service)
   assert.equal(typeof persistence.open, 'function')
-  assert.equal(typeof persistence.locate, 'function')
-  assert.equal(persistence.root, root)
+  assert.equal(typeof persistence.stat, 'function')
+  assert.equal(persistence.config?.root ?? persistence.root, root)
 
   worker = spawn(process.execPath, [workerPath, root], {
     env: { ...process.env, DSH_HARNESS_ROOT: harnessRoot },
@@ -183,7 +194,7 @@ try {
     { type: 'turn/end', seq: 1, time: 12, data: { turn: 1, reason: { kind: 'completed' } } },
   ])
   await seed.close()
-  const originalPath = persistence.locate(raceHeader).path
+  const originalPath = await sessionArtifactPath(persistence, raceId, raceHeader)
   const originalBytes = await readFile(originalPath)
   assert.equal((await service.delete(raceId)).trashed, true)
   const raceEntry = await service.trashEntryFor(raceId)
