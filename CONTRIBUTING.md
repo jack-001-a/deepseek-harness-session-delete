@@ -6,7 +6,9 @@ regression test for every behavior change.
 
 ## Development setup
 
-- Node.js 22 or newer.
+- Node.js 22 or newer for the package unit suite. Real Harness 0.3.0-rc.2
+  integration requires Node.js 24.22.3+ (24.x) or 26.13.1+ (26.x), matching
+  the upstream Harness engine range.
 - npm (the project uses Node's built-in test runner and has no runtime
   dependencies).
 - A local DeepSeek Harness checkout is only needed for the optional real
@@ -37,13 +39,14 @@ themes. To run it locally:
 This is a CSS/DOM layout contract, not a full Harness Desktop/Web end-to-end
 test.
 
-The real Harness Web UI lane is run in CI against the pinned
-0.2.3-alpha.2 checkout. The two-process persistence lane additionally covers
-0.2.3-alpha.4. The UI lane installs this package into a temporary real Profile
-and drives Chromium through the sidebar delete action, the Host confirmation
-Modal, Trash listing and Restore. To run it locally, prepare that Harness
-checkout (install dependencies, run the official `pnpm run build:artifacts`
-pipeline, and install Chromium), then run:
+The real Harness Web UI lane is run in CI against pinned
+0.2.3-alpha.2 and 0.3.0-rc.2 checkouts. The two-process persistence matrix also
+covers 0.2.2-rc.4, 0.2.2-rc.5, 0.2.3-alpha.4 and 0.3.0-rc.2. The UI lane
+installs this package into a temporary real Profile and drives Chromium
+through the sidebar delete action, the Host confirmation Modal, Trash listing
+and Restore. To run it locally, prepare the matching Harness checkout (install
+dependencies, run the official `pnpm run build:artifacts` pipeline, and
+install Chromium), then run:
 
     DSH_HARNESS_ROOT=/path/to/deepseek-harness node scripts/run-harness-session-delete-ui-e2e.mjs
 
