@@ -205,6 +205,7 @@ function applyPlugin(plugin, handlers = {}) {
   const dictionaries = {}
   const registrations = {}
   const generators = {}
+  const menuContributions = []
   const services = {
     uiWorkspace: {
       workspaces: {
@@ -230,6 +231,15 @@ function applyPlugin(plugin, handlers = {}) {
     },
     rpcCalls: [],
   }
+  services.contextMenus = {
+    register: (contribution) => {
+      menuContributions.push(contribution)
+      return () => {
+        const index = menuContributions.indexOf(contribution)
+        if (index >= 0) menuContributions.splice(index, 1)
+      }
+    },
+  }
   // The shipped client's Session catalog; a restore asks it to re-pull the
   // Host list so the restored summary becomes renderable again.
   services.sessions = {
@@ -246,6 +256,7 @@ function applyPlugin(plugin, handlers = {}) {
         dictionaries[ns] = dicts
         return () => {}
       },
+      bind: (ns) => (key) => dictionaries[ns]?.en?.[key] ?? key,
     },
     slots: {
       inject: (name, generator) => {
@@ -264,7 +275,17 @@ function applyPlugin(plugin, handlers = {}) {
     const step = iterator.next()
     assert.equal(step.done, false, `${name} must yield its slot registration`)
   }
-  return { registrations, dictionaries, services }
+  return { registrations, dictionaries, services, menuContributions }
+}
+
+/** Resolve the Session Delete action from the captured-target context menu. */
+function deleteMenuAction(menuContributions, sessionId, displayTitle) {
+  const contribution = menuContributions.find((entry) => entry.id === 'ybbmm.dsh-session-delete')
+  assert.ok(contribution, 'the structured Session context-menu action must be registered')
+  const actions = contribution.resolve({ sessionId, displayTitle }, new AbortController().signal)
+  const action = actions.find((entry) => entry.id === 'delete')
+  assert.ok(action, 'the Session delete action must be available')
+  return action
 }
 
 /** Locale function backed by the registered dictionaries. */
@@ -461,20 +482,32 @@ function text(element) {
   return children.map(text).join('')
 }
 
-test('registers the menu row, hover button and dialog on the shipped slots', async () => {
+test('registers the structured Session context-menu action, hover button and dialog', async () => {
   const { plugin } = await loadPlugin()
-  const { registrations } = applyPlugin(plugin)
+  const { registrations, menuContributions } = applyPlugin(plugin)
 
   assert.deepEqual(Object.keys(registrations).sort(), [
+    'contextMenu.icon',
     'shell.overlay',
     'sidebar.footer.action',
-    'sidebar.workspaces.session.menu.item',
     'sidebar.workspaces.session.row.action',
   ])
-  assert.equal(registrations['sidebar.workspaces.session.menu.item'].spec.order, 500)
+  assert.equal(menuContributions.length, 1)
+  const contribution = menuContributions[0]
+  assert.equal(contribution.id, 'ybbmm.dsh-session-delete')
+  assert.equal(contribution.target, 'session')
+  assert.equal(contribution.order, 700)
+  const action = deleteMenuAction(menuContributions, 'session-a', 'Deploy notes')
+  assert.equal(action.label, 'Delete chat')
+  assert.equal(action.danger, true)
+  assert.equal(action.separatorBefore, true)
+  assert.equal(action.afterContent, true)
+  assert.equal(action.icon.key, '@ybbmm/dsh-session-delete.delete')
+  assert.equal(typeof action.run, 'function')
+  assert.equal(registrations['contextMenu.icon'].spec.key, '@ybbmm/dsh-session-delete.delete')
   assert.equal(registrations['sidebar.workspaces.session.row.action'].spec.order, 300)
-  for (const registration of Object.values(registrations)) {
-    assert.equal(registration.spec.locale, NS)
+  for (const name of ['sidebar.workspaces.session.row.action', 'sidebar.footer.action', 'shell.overlay']) {
+    assert.equal(registrations[name].spec.locale, NS)
   }
   assert.equal(typeof registrations['sidebar.workspaces.session.row.action'].spec.inject().requestDelete, 'function')
   assert.equal(registrations['sidebar.footer.action'].spec.id, 'ybbmm.dsh-session-delete-trash')
@@ -1396,24 +1429,15 @@ test('a restore refresh updates the sidebar Trash count', async () => {
   assert.equal(count, 0)
 })
 
-test('the menu row closes the menu and asks for confirmation', async () => {
+test('the structured Session context-menu action opens confirmation for its captured target', async () => {
   const { plugin } = await loadPlugin()
-  const { registrations } = applyPlugin(plugin)
-  let open = true
-  const requested = []
-  const tree = registrations['sidebar.workspaces.session.menu.item'].component({
-    ...registrations['sidebar.workspaces.session.menu.item'].spec.inject(),
-    sessionId: 'session-a',
-    displayTitle: 'Deploy notes',
-    useMenuOpenState: () => [open, (next) => (open = next)],
-    requestDelete: (...args) => requested.push(args),
-    t: (key) => key,
-  })
-  assert.equal(tree.type, 'MenuItemButton')
-  assert.equal(text(tree), 'menu.delete')
-  tree.props.onSelect()
-  assert.equal(open, false)
-  assert.deepEqual(requested, [['session-a', 'Deploy notes']])
+  const { registrations, menuContributions } = applyPlugin(plugin)
+  const action = deleteMenuAction(menuContributions, 'session-a', 'Deploy notes')
+
+  await action.run()
+  const pending = registrations['shell.overlay'].spec.inject().hooks.deleteRequest.getSnapshot()
+  assert.equal(pending.sessionId, 'session-a')
+  assert.equal(pending.displayTitle, 'Deploy notes')
 })
 
 test('the hover button is a named, keyboard reachable button', async () => {
@@ -2053,22 +2077,13 @@ test('the focus goes back to the control that opened the dialog', async () => {
   assert.equal(refocused, 1, 'closing the dialog returns the focus to its opener')
 })
 
-test('the module still loads and the action still works without the host primitives', async () => {
+test('the module and structured menu action still work without the host primitives', async () => {
   const { plugin, React } = await loadPlugin({ primitives: false })
-  const { registrations, dictionaries } = applyPlugin(plugin)
-
-  const menu = registrations['sidebar.workspaces.session.menu.item'].component({
-    ...registrations['sidebar.workspaces.session.menu.item'].spec.inject(),
-    sessionId: 'session-a',
-    displayTitle: 'Deploy notes',
-    useMenuOpenState: () => [true, () => {}],
-    requestDelete: () => {},
-    t: (key) => key,
-  })
-  const row = renderElement(menu)
-  assert.equal(row.type, 'button')
-  assert.equal(row.props.role, 'menuitem')
-  assert.equal(text(row), 'menu.delete')
+  const { registrations, dictionaries, menuContributions } = applyPlugin(plugin)
+  const action = deleteMenuAction(menuContributions, 'session-a', 'Deploy notes')
+  assert.equal(action.label, 'Delete chat')
+  await action.run()
+  assert.equal(registrations['shell.overlay'].spec.inject().hooks.deleteRequest.getSnapshot().sessionId, 'session-a')
 
   const { form } = renderDialog(registrations, dictionaries, React, 'en', {
     describeDeletion: async () => DESCRIBE_TRASH,
@@ -2247,18 +2262,12 @@ test('the plain dialog only dismisses when the backdrop itself is clicked', asyn
   assert.equal(settled, 1, 'clicking the backdrop itself still dismisses the modal')
 })
 
-test('a partial primitives module still leaves the plugin working', async () => {
+test('a partial primitives module still leaves the structured delete action available', async () => {
   const { plugin, React } = await loadPlugin({ primitives: 'partial' })
-  const { registrations, dictionaries } = applyPlugin(plugin)
-  const menu = registrations['sidebar.workspaces.session.menu.item'].component({
-    ...registrations['sidebar.workspaces.session.menu.item'].spec.inject(),
-    sessionId: 'session-a',
-    displayTitle: 'Deploy notes',
-    useMenuOpenState: () => [true, () => {}],
-    requestDelete: () => {},
-    t: (key) => key,
-  })
-  assert.equal(renderElement(menu).type, 'button', 'a missing MenuItemButton falls back to a plain row')
+  const { registrations, dictionaries, menuContributions } = applyPlugin(plugin)
+  const action = deleteMenuAction(menuContributions, 'session-a', 'Deploy notes')
+  assert.equal(action.label, 'Delete chat')
+  assert.equal(registrations['contextMenu.icon'].spec.key, '@ybbmm/dsh-session-delete.delete')
   const { form } = renderDialog(registrations, dictionaries, React, 'en', {
     describeDeletion: async () => DESCRIBE_TRASH,
   })
@@ -2293,8 +2302,8 @@ test('a failing composition does not throw', async () => {
 
 test('confirmDelete calls the endpoint with the session id and replaces the open conversation', async () => {
   const { plugin } = await loadPlugin()
-  const { registrations, services } = applyPlugin(plugin)
-  registrations['sidebar.workspaces.session.menu.item'].spec.inject().requestDelete('session-a', 'Deploy notes')
+  const { registrations, services, menuContributions } = applyPlugin(plugin)
+  await deleteMenuAction(menuContributions, 'session-a', 'Deploy notes').run()
   assert.equal(services.rpcCall, undefined, 'opening the dialog must not call the host')
 
   const outcome = await registrations['shell.overlay'].spec.inject().confirmDelete({ ...REQUEST }, false)
