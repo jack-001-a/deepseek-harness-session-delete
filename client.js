@@ -2477,7 +2477,7 @@ window.__ModuleLoader__.load({
     const adapter = createAdapter(loadPrimitives(require))
 
     return {
-      inject: ['slots', 'locale'],
+      inject: ['slots', 'locale', 'contextMenus'],
       apply(ctx) {
         try {
           ctx.effect(() => ctx.locale.register(NS, { zh, en }), 'ybbmm.dsh-session-delete: dictionaries')
@@ -2624,18 +2624,49 @@ window.__ModuleLoader__.load({
             updateTrashCount,
           })
 
-          ctx.slots.inject('sidebar.workspaces.session.menu.item', function* () {
-            yield ctx.slots.register(
-              {
-                name: 'sidebar.workspaces.session.menu.item',
-                id: 'ybbmm.dsh-session-delete',
-                order: 500,
-                locale: NS,
-                inject: actionInjected,
+          const contextMenus = optionalService(ctx, 'contextMenus')
+          if (typeof contextMenus?.register === 'function') {
+            ctx.effect(() => contextMenus.register({
+              id: 'ybbmm.dsh-session-delete',
+              target: 'session',
+              order: 700,
+              observe: () => [ctx.locale],
+              resolve: ({ sessionId, displayTitle }) => {
+                const t = ctx.locale.bind(NS)
+                return [{
+                  id: 'delete',
+                  label: t('menu.delete'),
+                  icon: { key: `${PLUGIN}.delete` },
+                  danger: true,
+                  separatorBefore: true,
+                  afterContent: true,
+                  failureLabel: t('error.unknown'),
+                  run: () => requestDelete(sessionId, displayTitle),
+                }]
               },
-              DeleteSessionMenuItem,
-            )
-          })
+            }), `${PLUGIN}: Session context-menu action`)
+            ctx.slots.inject('contextMenu.icon', function* () {
+              yield ctx.slots.register(
+                { name: 'contextMenu.icon', key: `${PLUGIN}.delete` },
+                adapter.TrashIcon,
+              )
+            })
+          } else {
+            // Compatibility fallback for Hosts that still expose only the
+            // legacy React Session-menu Slot.
+            ctx.slots.inject('sidebar.workspaces.session.menu.item', function* () {
+              yield ctx.slots.register(
+                {
+                  name: 'sidebar.workspaces.session.menu.item',
+                  id: 'ybbmm.dsh-session-delete',
+                  order: 500,
+                  locale: NS,
+                  inject: actionInjected,
+                },
+                DeleteSessionMenuItem,
+              )
+            })
+          }
           ctx.slots.inject('sidebar.workspaces.session.row.action', function* () {
             yield ctx.slots.register(
               {
