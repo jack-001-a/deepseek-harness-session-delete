@@ -424,6 +424,7 @@ export async function prepareAttachmentCleanup({
   persistence,
   agents,
   tracker,
+  workspaceFileTracker,
   trashCount = 0,
 }) {
   if (tracker?.pendingFor?.(sessionId) > 0) {
@@ -471,7 +472,10 @@ export async function prepareAttachmentCleanup({
         : 'file:' + existing.attachmentId.slice(7) + ':' + existing.name) === key)
       if (!exists) targetRefs.push(item)
     }
-    if (targetRefs.length === 0) return { sessionId, targetRefs, otherRefs: [], handles, released: false }
+    const hasWorkspaceFiles = (workspaceFileTracker?.filesFor?.(sessionId)?.length ?? 0) > 0
+    if (targetRefs.length === 0 && !hasWorkspaceFiles) {
+      return { sessionId, targetRefs, otherRefs: [], handles, released: false }
+    }
 
     for (const snapshot of firstSnapshots) {
       const id = snapshot.header.id
