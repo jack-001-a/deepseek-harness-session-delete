@@ -40,8 +40,16 @@ jobs:
       - name: Check JavaScript syntax
         run: npm run check
 
+      # Node 26 on Windows currently exits non-zero when V8 test coverage
+      # encounters an empty temporary coverage file, even though every test passes.
+      # Keep the full test suite on that matrix leg without coverage instrumentation.
       - name: Run the test suite with coverage reporting
+        if: matrix.os != 'windows-latest' || matrix.node-version != 26
         run: npm run test:coverage
+
+      - name: Run the test suite without coverage instrumentation on Windows Node.js 26
+        if: matrix.os == 'windows-latest' && matrix.node-version == 26
+        run: npm test
 
       - name: Verify the package manifest
         run: |
