@@ -153,11 +153,12 @@ export function installFileUploadTracking(fileUploads, logger) {
  * tools. Only a FileSystem create operation establishes ownership; editing an
  * existing untracked path never makes it eligible for deletion.
  */
-export function installFileSystemTracking(fileSystem, logger) {
+export function installFileSystemTracking(fileSystem, logger, ownerContext) {
   const owner = fileSystem?.[Symbol.for('cordis.original')] ?? fileSystem
   const tracker = {
     records: new Map(),
     installed: 0,
+    observing: false,
     filesFor(sessionId) {
       return [...this.records.values()]
         .filter(record => record.owners.has(sessionId))
@@ -324,6 +325,31 @@ export function installFileSystemTracking(fileSystem, logger) {
     } catch (error) {
       logger?.warn?.('sessionDelete: could not track workspace file operation ' + name + ': ' + String(error))
     }
+  }
+
+  // Harness emits this public Host event after successful reads and
+  // mutations performed by first-party FileSystem tools. It carries the
+  // ToolExecution actor, whose agent.session identifies the reading Session.
+  // The listener is synchronous by the Harness event contract.
+  try {
+    if (typeof ownerContext?.on === 'function') {
+      ownerContext.on('fs/observed', (target, observation, actor) => {
+        const sessionId = actor?.agent?.session?.id ?? actor?.session?.id
+        if (typeof sessionId !== 'string' || typeof target?.targetKey !== 'string') return
+        const record = tracker.records.get(target.targetKey)
+        if (record === undefined) return
+        if (observation?.kind === 'absent') {
+          tracker.forget(target.targetKey)
+          return
+        }
+        if (observation?.kind !== 'present') return
+        record.owners.add(sessionId)
+        if (typeof observation.version === 'string') record.version = observation.version
+      })
+      tracker.observing = true
+    }
+  } catch (error) {
+    logger?.warn?.('sessionDelete: could not observe Host filesystem reads; workspace file deletion will be unavailable: ' + String(error))
   }
 
   for (const name of ['writeText', 'writeBytes']) {
