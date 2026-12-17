@@ -748,11 +748,15 @@ function reducedHeader(header) {
  */
 function installAgentHandleTracking(agents, fallbackContext) {
   if (agents === null || (typeof agents !== 'object' && typeof agents !== 'function')) return undefined
+  // ctx.agents is a Cordis traceable Service proxy. Defining methods on that
+  // proxy is not sufficient when creation is initiated through another
+  // owner's shadow context; patch the exact registered service target instead.
+  const registry = agents[Symbol.for('cordis.original')] ?? agents
   let tracker
-  try { tracker = agents[AGENT_HANDLE_TRACKER] } catch { tracker = undefined }
+  try { tracker = registry[AGENT_HANDLE_TRACKER] } catch { tracker = undefined }
   if (tracker?.handles instanceof Map) return tracker
   tracker = { handles: new Map(), wrapped: new Set(), observing: false }
-  try { Object.defineProperty(agents, AGENT_HANDLE_TRACKER, { configurable: true, value: tracker }) }
+  try { Object.defineProperty(registry, AGENT_HANDLE_TRACKER, { configurable: true, value: tracker }) }
   catch (error) {
     fallbackContext?.logger?.warn(`sessionDelete: AgentHandle tracking is unavailable: ${String(error)}`)
     return undefined
@@ -760,7 +764,7 @@ function installAgentHandleTracking(agents, fallbackContext) {
   let wrappedCount = 0
   for (const methodName of ['create', 'resume', 'createFromData']) {
     let original
-    try { original = agents[methodName] } catch { original = undefined }
+    try { original = registry[methodName] } catch { original = undefined }
     if (typeof original !== 'function') continue
     const wrapped = async function (...args) {
       const handle = await Reflect.apply(original, this, args)
@@ -769,7 +773,7 @@ function installAgentHandleTracking(agents, fallbackContext) {
       return handle
     }
     try {
-      Object.defineProperty(agents, methodName, { configurable: true, writable: true, value: wrapped })
+      Object.defineProperty(registry, methodName, { configurable: true, writable: true, value: wrapped })
       tracker.wrapped.add(methodName)
       wrappedCount += 1
     } catch (error) {
@@ -777,7 +781,7 @@ function installAgentHandleTracking(agents, fallbackContext) {
     }
   }
   let ownerContext
-  try { ownerContext = agents.ctx } catch { ownerContext = undefined }
+  try { ownerContext = registry.ctx } catch { ownerContext = undefined }
   ownerContext ??= fallbackContext
   if (ownerContext && typeof ownerContext.on === 'function' && !tracker.observing) {
     try {
