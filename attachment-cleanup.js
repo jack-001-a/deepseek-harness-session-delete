@@ -12,6 +12,15 @@ const DIGEST = /^sha256:([a-f0-9]{64})$/u
 const IMAGE_TYPES = new Set(['image/png', 'image/jpeg', 'image/webp', 'image/gif'])
 const READ_BATCH = 512
 
+/** Compare canonical paths using the host filesystem's case semantics. */
+function samePath(left, right) {
+  const a = resolve(left)
+  const b = resolve(right)
+  return process.platform === 'win32'
+    ? a.toLocaleLowerCase('en-US') === b.toLocaleLowerCase('en-US')
+    : a === b
+}
+
 export class AttachmentCleanupError extends Error {
   constructor(message, details = {}) {
     super(message)
@@ -455,7 +464,7 @@ async function canonicalFile(path, root) {
   const info = await lstat(resolved)
   if (info.isSymbolicLink() || !info.isFile()) throw new AttachmentCleanupError('An attachment path is not a regular, non-symlink file.')
   const actual = await realpath(resolved)
-  if (actual !== resolved) throw new AttachmentCleanupError('An attachment path resolves through an unexpected alias.')
+  if (!samePath(actual, resolved)) throw new AttachmentCleanupError('An attachment path resolves through an unexpected alias.')
   return { path: resolved, info }
 }
 
@@ -497,7 +506,7 @@ export async function executeAttachmentCleanup(plan, attachments) {
   }
   const rootPath = resolve(rootValue)
   const rootInfo = await lstat(rootPath)
-  if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory() || await realpath(rootPath) !== rootPath) {
+  if (rootInfo.isSymbolicLink() || !rootInfo.isDirectory() || !samePath(await realpath(rootPath), rootPath)) {
     throw new AttachmentCleanupError('The attachment provider root is not a canonical, real directory.')
   }
 
@@ -513,7 +522,7 @@ export async function executeAttachmentCleanup(plan, attachments) {
       const ref = refs[0]
       const expected = join(rootPath, 'objects', digest.slice(0, 2), digest)
       const provided = attachments.imageHostPath(ref)
-      if (resolve(provided) !== expected) throw new AttachmentCleanupError('Image provider path does not match the content-addressed layout.')
+      if (!samePath(provided, expected)) throw new AttachmentCleanupError('Image provider path does not match the content-addressed layout.')
       const { path, info } = await canonicalFile(provided, rootPath)
       if (info.nlink !== 1) throw new AttachmentCleanupError('Image object has an unexplained hard link.')
       const actual = await digestFile(path)
@@ -536,9 +545,9 @@ export async function executeAttachmentCleanup(plan, attachments) {
       const firstAlias = attachments.fileHostPath(refs[0])
       const aliasDir = dirname(resolve(firstAlias))
       const expectedDir = join(rootPath, 'files', digest.slice(0, 2), digest)
-      if (aliasDir !== expectedDir) throw new AttachmentCleanupError('File provider path does not match the content-addressed layout.')
+      if (!samePath(aliasDir, expectedDir)) throw new AttachmentCleanupError('File provider path does not match the content-addressed layout.')
       const dirInfo = await lstat(aliasDir)
-      if (dirInfo.isSymbolicLink() || !dirInfo.isDirectory() || await realpath(aliasDir) !== aliasDir) {
+      if (dirInfo.isSymbolicLink() || !dirInfo.isDirectory() || !samePath(await realpath(aliasDir), aliasDir)) {
         throw new AttachmentCleanupError('File alias directory is not a canonical directory.')
       }
       const names = await readdir(aliasDir)
@@ -564,7 +573,7 @@ export async function executeAttachmentCleanup(plan, attachments) {
         const ref = refs.find(item => item.name === name)
         const aliasPath = attachments.fileHostPath(ref)
         const path = join(aliasDir, name)
-        if (resolve(aliasPath) !== path) throw new AttachmentCleanupError('File provider returned an unexpected alias path.')
+        if (!samePath(aliasPath, path)) throw new AttachmentCleanupError('File provider returned an unexpected alias path.')
         const alias = await canonicalFile(path, rootPath)
         if (alias.info.dev !== object.info.dev || alias.info.ino !== object.info.ino) {
           throw new AttachmentCleanupError('File alias no longer identifies its canonical object.')
