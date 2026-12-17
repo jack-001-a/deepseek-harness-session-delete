@@ -644,7 +644,7 @@ export async function executeAttachmentCleanup(plan, attachments) {
   const otherImages = refsByDigest(others, 'image')
   for (const [digest, refs] of targetImages) {
     if (otherImages.has(digest)) {
-      report.retainedShared += refs.length
+      report.retainedShared += 1
       continue
     }
     try {
@@ -702,12 +702,10 @@ export async function executeAttachmentCleanup(plan, attachments) {
 
       const sharedNames = new Set((otherFiles.get(digest) ?? []).map(ref => ref.name))
       const targetNames = new Set(refs.map(ref => ref.name))
+      if (otherFiles.has(digest)) report.retainedShared += 1
       let removedAliases = 0
       for (const name of targetNames) {
-        if (sharedNames.has(name)) {
-          report.retainedShared += 1
-          continue
-        }
+        if (sharedNames.has(name)) continue
         const ref = refs.find(item => item.name === name)
         const aliasPath = attachments.fileHostPath(ref)
         const path = join(aliasDir, name)
@@ -723,9 +721,7 @@ export async function executeAttachmentCleanup(plan, attachments) {
         report.removedFiles += 1
       }
 
-      if (otherFiles.has(digest)) {
-        report.retainedShared += (otherFiles.get(digest) ?? []).length
-      } else if (removedAliases > 0) {
+      if (!otherFiles.has(digest) && removedAliases > 0) {
         const remaining = await lstat(objectPath)
         if (remaining.nlink === 1) await unlink(objectPath)
         else report.retainedUnsafe += 1
