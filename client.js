@@ -95,6 +95,8 @@ window.__ModuleLoader__.load({
         'This will move “{title}” to Trash. You can restore it for the next {days} days.',
       'dialog.description.permanent':
         'This will permanently delete “{title}”. This action cannot be undone.',
+      'dialog.description.permanentWithFiles':
+        'This will permanently delete “{title}” and its chat-only uploaded/generated attachments. Files shared with other chats will be kept.',
       'dialog.description.unsupported':
         'This Harness version cannot verify a safe deletion path for this chat. Nothing has been changed.',
       'dialog.description.describeFailed':
@@ -102,12 +104,14 @@ window.__ModuleLoader__.load({
       'dialog.confirm': 'Delete chat',
       'dialog.confirm.trash': 'Move to Trash',
       'dialog.confirm.permanent': 'Delete chat',
+      'dialog.confirm.permanentWithFiles': 'Delete chat and files',
       'dialog.cancel': 'Cancel',
       'dialog.close': 'Close',
       'dialog.checking': 'Checking how this conversation can be deleted…',
       'dialog.pending': 'Deleting…',
       'dialog.pending.trash': 'Moving to Trash…',
       'dialog.pending.permanent': 'Deleting permanently…',
+      'dialog.filesTrashRequiresPermanent': 'Removing chat files is permanent. The chat must be permanently deleted; Move to Trash is disabled.',
       'dialog.done': 'Deleted. The conversation is gone from this device.',
       'dialog.done.trash': 'Moved to Trash. The conversation is out of the sidebar.',
       'dialog.done.permanent': 'Deleted permanently. The conversation is gone from this device.',
@@ -116,8 +120,9 @@ window.__ModuleLoader__.load({
       'dialog.unsupported':
         'This build cannot locate the files of this conversation, so it cannot be deleted from here.',
       'dialog.trashNotice': 'It stays in the Trash for {days} days.',
-      'dialog.filesRetained': 'Uploaded attachments and workspace files will be kept. Safe cleanup is not available in this Host.',
-      'dialog.filesCleanup': 'Also remove files the Host verifies are no longer used',
+      'dialog.filesRetained': 'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete them.',
+      'dialog.filesCleanup': 'Also delete files uploaded or generated as attachments in this chat (shared files are kept)',
+      'dialog.filesCleanupSummary': 'Removed {removed} chat-only attachment(s); kept {shared} shared and {unsafe} unverifiable item(s).',
       'dialog.filesUnsupported': 'Safe file cleanup is unavailable on this Host. No files were removed.',
       'trash.open': 'Open Trash',
       'trash.openCount': 'Open Trash ({count})',
@@ -199,25 +204,29 @@ window.__ModuleLoader__.load({
       'dialog.description': '这将永久删除“{title}”。此操作无法撤销。',
       'dialog.description.trash': '这将把“{title}”移入回收站，你可以在 {days} 天内恢复。',
       'dialog.description.permanent': '这将永久删除“{title}”。此操作无法撤销。',
+      'dialog.description.permanentWithFiles': '这将永久删除“{title}”及此聊天独占的上传/生成附件。其他聊天共享的文件会保留。',
       'dialog.description.unsupported': '当前 Harness 版本无法确认此聊天的安全删除路径，本次未进行任何更改。',
       'dialog.description.describeFailed': '宿主未能确认此聊天是否可以安全删除。请重新连接后重试，本次未进行任何更改。',
       'dialog.confirm': '删除聊天',
       'dialog.confirm.trash': '移入回收站',
       'dialog.confirm.permanent': '删除聊天',
+      'dialog.confirm.permanentWithFiles': '删除聊天及文件',
       'dialog.cancel': '取消',
       'dialog.close': '关闭',
       'dialog.checking': '正在确认该对话可以如何删除…',
       'dialog.pending': '正在删除…',
       'dialog.pending.trash': '正在移入回收站…',
       'dialog.pending.permanent': '正在永久删除…',
+      'dialog.filesTrashRequiresPermanent': '删除聊天文件不可恢复，因此必须永久删除聊天；已禁用“移入回收站”。',
       'dialog.done': '已删除，该对话已从本机移除。',
       'dialog.done.trash': '已移入回收站，该对话已从侧栏移除。',
       'dialog.done.permanent': '已永久删除，该对话已从本机移除。',
       'dialog.children': '由该对话分叉出的 {count} 个会话会保留，并仍指向一个已删除的父对话。',
       'dialog.unsupported': '当前版本无法定位该对话的文件，因此无法在此删除它。',
       'dialog.trashNotice': '它会在回收站中保留 {days} 天。',
-      'dialog.filesRetained': '上传的附件和工作区文件会保留。当前宿主尚不支持安全清理。',
-      'dialog.filesCleanup': '同时清理宿主确认已无引用的文件',
+      'dialog.filesRetained': '上传或生成的附件会保留。当前宿主无法安全确认这些文件的会话归属。',
+      'dialog.filesCleanup': '同时删除此聊天上传或生成的附件文件（其他聊天共享的文件会保留）',
+      'dialog.filesCleanupSummary': '已删除 {removed} 个聊天专属附件；保留 {shared} 个共享附件和 {unsafe} 个无法验证的项目。',
       'dialog.filesUnsupported': '当前宿主不支持安全文件清理；没有删除任何文件。',
       'trash.open': '打开回收站',
       'trash.openCount': '回收站（{count}）',
@@ -1457,6 +1466,7 @@ window.__ModuleLoader__.load({
       const childrenId = `${idBase}-children`
       const filesWarningId = `${idBase}-files-warning`
       const canDeleteFiles = info.canDeleteChatFiles === true
+      const requiresPermanentForFiles = deleteFiles && mode === 'trash'
       const describedBy = [
         loading ? undefined : descriptionId,
         error !== undefined ? errorId : undefined,
@@ -1488,6 +1498,10 @@ window.__ModuleLoader__.load({
         if (busy || loading || unsupported || mode === 'unknown' || actionInFlightRef.current || outcome !== undefined) return
         if (deleteFiles && !canDeleteFiles) {
           setError(t('dialog.filesUnsupported'))
+          return
+        }
+        if (deleteFiles && mode === 'trash' && !permanent) {
+          setError(t('dialog.filesTrashRequiresPermanent'))
           return
         }
         const action = permanent ? confirmDeletePermanently : confirmDelete
@@ -1572,14 +1586,16 @@ window.__ModuleLoader__.load({
           )
       }
 
+      const effectiveMode = requiresPermanentForFiles ? 'permanent' : mode
       const titleKey = unsupported
         ? describeState.status === 'failed' ? 'dialog.title.describeFailed' : 'dialog.title.unsupported'
-        : mode === 'trash' ? 'dialog.title.trash' : mode === 'permanent' ? 'dialog.title.permanent' : 'dialog.title'
+        : effectiveMode === 'trash' ? 'dialog.title.trash' : effectiveMode === 'permanent' ? 'dialog.title.permanent' : 'dialog.title'
       const descriptionKey = unsupported
         ? describeState.status === 'failed' ? 'dialog.description.describeFailed' : 'dialog.description.unsupported'
-        : mode === 'trash' ? 'dialog.description.trash' : mode === 'permanent' ? 'dialog.description.permanent' : 'dialog.description'
-      const confirmKey = mode === 'trash' ? 'dialog.confirm.trash' : mode === 'permanent' ? 'dialog.confirm.permanent' : 'dialog.confirm'
-      const pendingKey = mode === 'trash' ? 'dialog.pending.trash' : mode === 'permanent' ? 'dialog.pending.permanent' : 'dialog.pending'
+        : requiresPermanentForFiles ? 'dialog.description.permanentWithFiles'
+          : effectiveMode === 'trash' ? 'dialog.description.trash' : effectiveMode === 'permanent' ? 'dialog.description.permanent' : 'dialog.description'
+      const confirmKey = effectiveMode === 'trash' ? 'dialog.confirm.trash' : effectiveMode === 'permanent' ? 'dialog.confirm.permanent' : 'dialog.confirm'
+      const pendingKey = effectiveMode === 'trash' ? 'dialog.pending.trash' : effectiveMode === 'permanent' ? 'dialog.pending.permanent' : 'dialog.pending'
 
       // A conversation that never reached the disk is deleted, but it was
       // never trashed either, so only the Host's own flag counts.
@@ -1594,7 +1610,7 @@ window.__ModuleLoader__.load({
           h('div', { role: 'status', className: 'dshSessionDelete_status', key: 'checking' }, t('dialog.checking')),
         )
       }
-      if (mode === 'trash' && !unsupported && outcome === undefined) {
+      if (mode === 'trash' && !deleteFiles && !unsupported && outcome === undefined) {
         body.push(h('div', { className: 'dshSessionDelete_note', key: 'trashNotice' }, t('dialog.trashNotice', { days: info.retentionDays })))
       }
       if (!loading && !unsupported && outcome === undefined) {
@@ -1620,14 +1636,21 @@ window.__ModuleLoader__.load({
           )
         } else {
           // Do not present a non-functional checkbox. The conversation can
-          // still be deleted while shared attachments and workspace files
-          // remain untouched.
+          // still be deleted while uploaded/generated attachment files remain.
           body.push(h('div', {
             id: filesWarningId,
             role: 'note',
             className: 'dshSessionDelete_fileWarning',
             key: 'filesRetained',
           }, t('dialog.filesRetained')))
+        }
+        if (requiresPermanentForFiles) {
+          body.push(h('div', {
+            id: filesWarningId,
+            role: 'note',
+            className: 'dshSessionDelete_fileWarning',
+            key: 'filesPermanent',
+          }, t('dialog.filesTrashRequiresPermanent')))
         }
       }
       if (deleting) {
@@ -1659,6 +1682,19 @@ window.__ModuleLoader__.load({
         )
       }
       if (outcome !== undefined) {
+        if (outcome.fileCleanup !== undefined) {
+          const cleanup = outcome.fileCleanup
+          const removed = (Number(cleanup.removedFiles) || 0) + (Number(cleanup.removedImages) || 0)
+          body.push(h('div', {
+            role: 'note',
+            className: 'dshSessionDelete_note',
+            key: 'fileCleanupResult',
+          }, t('dialog.filesCleanupSummary', {
+            removed,
+            shared: Number(cleanup.retainedShared) || 0,
+            unsafe: Number(cleanup.retainedUnsafe) || 0,
+          })))
+        }
         // The outcome line and the follow-up line would otherwise repeat each
         // other, so the newer one wins.
         if (actionResult === undefined) {
@@ -1699,7 +1735,7 @@ window.__ModuleLoader__.load({
               footer.push(h(adapter.Button, {
                 variant: 'outline',
                 className: 'dshSessionDelete_trashButton dshSessionDelete_confirmButton',
-                disabled: busy,
+                disabled: busy || deleteFiles,
                 'aria-describedby': describedBy,
                 onClick: () => confirm(false),
               }, t('dialog.confirm.trash')))
@@ -1709,7 +1745,7 @@ window.__ModuleLoader__.load({
                 disabled: busy,
                 'aria-describedby': describedBy,
                 onClick: () => confirm(true),
-              }, t('dialog.confirm.permanent')))
+              }, t(deleteFiles ? 'dialog.confirm.permanentWithFiles' : 'dialog.confirm.permanent')))
             } else {
               footer.push(h(adapter.Button, {
                 variant: 'outline',
@@ -1717,7 +1753,7 @@ window.__ModuleLoader__.load({
                 disabled: busy,
                 'aria-describedby': describedBy,
                 onClick: () => confirm(false),
-              }, t(confirmKey)))
+              }, t(deleteFiles ? 'dialog.confirm.permanentWithFiles' : confirmKey)))
             }
           }
         }
