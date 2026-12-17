@@ -32,6 +32,12 @@ import { appendFile, cp, lstat, mkdir, open, opendir, readFile, readlink, realpa
 import { createHash, randomUUID } from 'node:crypto'
 import { hostname } from 'node:os'
 import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'node:path'
+import {
+  executeAttachmentCleanup,
+  installFileUploadTracking,
+  prepareAttachmentCleanup,
+  releaseAttachmentCleanupPlan,
+} from './attachment-cleanup.js'
 
 /** Cordis service key of this plugin's service. */
 const SERVICE_KEY = 'sessionDelete'
@@ -796,6 +802,7 @@ function captureOwnerServices(ctx) {
     'workspaceRegistry',
     'sessionController',
     'fileUploads',
+    'attachments',
     'storageDomain',
     'agents',
   ]
@@ -817,6 +824,7 @@ function captureOwnerServices(ctx) {
   }
   try { services.logger = ctx?.logger } catch { services.logger = undefined }
   services.agentHandleTracker = installAgentHandleTracking(services.agents, ctx)
+  services.fileUploadTracker = installFileUploadTracking(services.fileUploads, services.logger)
   for (const name of ['waterfall', 'parallel', 'emit']) {
     try {
       const method = ctx?.[name]
@@ -874,6 +882,50 @@ class SessionDeleteService {
       serviceKey: SERVICE_KEY,
       namespace: NAMESPACE,
     })
+  }
+
+  /**
+   * Build a complete attachment reference inventory and hold exclusive write
+   * handles for every other stored Session until the selected deletion settles.
+   */
+  async prepareFileCleanup(sessionId) {
+    const ctx = this[OWNER_SERVICES]
+    const attachments = ctx.attachments
+    const tracker = ctx.fileUploadTracker
+    if (typeof attachments?.root !== 'string'
+      || typeof attachments?.imageHostPath !== 'function'
+      || typeof attachments?.fileHostPath !== 'function'
+      || tracker?.installed !== 3) {
+      throw new SessionDeleteError(
+        'session-delete/files-unsupported',
+        'sessionDelete: this Host does not expose the complete local attachment cleanup capabilities; nothing was changed',
+        { sessionId, reason: 'provider-or-upload-tracking-unavailable' },
+      )
+    }
+    let trashCount = 0
+    try { trashCount = (await this.refreshTrash()).length } catch (error) {
+      throw new SessionDeleteError(
+        'session-delete/files-unsupported',
+        'sessionDelete: the Trash inventory could not be verified; no files were removed',
+        { sessionId, reason: 'trash-inventory-unavailable', causeName: error?.name },
+      )
+    }
+    try {
+      return await prepareAttachmentCleanup({
+        sessionId,
+        session: ctx.sessions.get(sessionId),
+        persistence: ctx.sessionPersistence,
+        agents: ctx.agents,
+        tracker,
+        trashCount,
+      })
+    } catch (error) {
+      throw new SessionDeleteError(
+        'session-delete/files-unsupported',
+        error instanceof Error ? error.message : String(error),
+        { sessionId, reason: 'attachment-inventory-incomplete', causeName: error?.name },
+      )
+    }
   }
 
   /**
@@ -1307,13 +1359,20 @@ class SessionDeleteService {
         'sessionDelete: a session id is required',
       )
     }
-    if (deleteFiles === true) {
+    if (deleteFiles === true && this.mode !== 'permanent') {
       throw new SessionDeleteError(
         'session-delete/files-unsupported',
-        'sessionDelete: this Host cannot safely delete chat files; uncheck the file deletion option to keep them',
+        'sessionDelete: deleting chat attachments requires permanent conversation deletion; choose Delete chat instead of Move to Trash',
       )
     }
-    return this.runTrashOperation('delete', sessionId, () => this.runDelete(sessionId, { displayTitle }))
+    return this.runTrashOperation('delete', sessionId, async () => {
+      const fileCleanupPlan = deleteFiles === true ? await this.prepareFileCleanup(sessionId) : undefined
+      try {
+        return await this.runDelete(sessionId, { displayTitle, fileCleanupPlan })
+      } finally {
+        await releaseAttachmentCleanupPlan(fileCleanupPlan)
+      }
+    })
   }
 
   /**
@@ -1329,23 +1388,39 @@ class SessionDeleteService {
         'sessionDelete: a session id is required',
       )
     }
-    if (deleteFiles === true) {
-      throw new SessionDeleteError(
-        'session-delete/files-unsupported',
-        'sessionDelete: this Host cannot safely delete chat files; uncheck the file deletion option to keep them',
-      )
-    }
     return this.runTrashOperation('delete-permanently', sessionId, async () => {
-      const trashed = this.mode === 'trash' ? await this.trashEntryFor(sessionId) : undefined
-      if (trashed !== undefined && trashed.restoreState === undefined) {
+      let trashed = this.mode === 'trash' ? await this.trashEntryFor(sessionId) : undefined
+      // A recoverable transcript must first return to its store so its complete
+      // attachment references can be inventoried before permanent deletion.
+      if (deleteFiles === true && trashed !== undefined && trashed.restoreState === undefined) {
+        const restored = await this.runRestore(sessionId)
+        if (restored?.restored !== true) {
+          throw new SessionDeleteError(
+            'session-delete/files-unsupported',
+            'sessionDelete: the trashed conversation could not be restored for attachment inventory; no files were removed',
+            { sessionId },
+          )
+        }
+        trashed = undefined
+      }
+      if (deleteFiles !== true && trashed !== undefined && trashed.restoreState === undefined) {
         return this.runPurge(sessionId)
       }
-      const outcome = await this.runDelete(sessionId, { mode: 'permanent', displayTitle })
-      if (trashed?.restoreState !== undefined && outcome?.purged === true) {
-        this.forgetTrashEntry(trashed.trashId)
-        await this.discardTrashEntry(trashed.path)
+      const fileCleanupPlan = deleteFiles === true ? await this.prepareFileCleanup(sessionId) : undefined
+      try {
+        const outcome = await this.runDelete(sessionId, {
+          mode: 'permanent',
+          displayTitle,
+          fileCleanupPlan,
+        })
+        if (trashed?.restoreState !== undefined && outcome?.purged === true) {
+          this.forgetTrashEntry(trashed.trashId)
+          await this.discardTrashEntry(trashed.path)
+        }
+        return outcome
+      } finally {
+        await releaseAttachmentCleanupPlan(fileCleanupPlan)
       }
-      return outcome
     })
   }
 
@@ -1520,6 +1595,23 @@ class SessionDeleteService {
       // cleanup is recorded as partial so the audit trail distinguishes it
       // from a fully completed deletion.
       let cleanupPartial = false
+      let fileCleanup
+
+      // The opt-in file action is permitted only on permanent deletion. Its
+      // preflight already pinned every other Session until this point.
+      if (removal.purged === true && options.fileCleanupPlan !== undefined) {
+        try {
+          fileCleanup = await executeAttachmentCleanup(options.fileCleanupPlan, ctx.attachments)
+          if (fileCleanup.retainedUnsafe > 0) cleanupPartial = true
+          if (fileCleanup.retainedUnsafe > 0) {
+            ctx.logger?.warn(`sessionDelete: attachment cleanup for "${sessionId}" retained ${fileCleanup.retainedUnsafe} unverifiable item(s)`)
+          }
+        } catch (error) {
+          cleanupPartial = true
+          fileCleanup = { removedImages: 0, removedFiles: 0, retainedShared: 0, retainedUnsafe: options.fileCleanupPlan.targetRefs?.length ?? 0 }
+          ctx.logger?.warn(`sessionDelete: conversation "${sessionId}" was deleted, but attachment cleanup failed safely: ${String(error)}`)
+        }
+      }
 
       // Only an irreversible artifact removal releases attachment owners.
       // Moving a transcript to Trash keeps it restorable, so it keeps its owners.
@@ -1570,6 +1662,7 @@ class SessionDeleteService {
         trashed: removal.trashed,
         ...(removal.trashId === undefined ? {} : { trashId: removal.trashId }),
         purged: removal.purged,
+        ...(fileCleanup === undefined ? {} : { fileCleanup }),
       }
     } catch (error) {
       // A failed attempt is part of the trail: the operator must be able to
@@ -2720,10 +2813,16 @@ class SessionDeleteService {
       canListTrash: hasTrash,
       trashCount,
       canLocate,
-      // This Host build has no reference-aware file deletion capability. The
-      // browser exposes the option but must require it to be unchecked before
-      // deleting a conversation, rather than unlinking potentially shared data.
-      canDeleteChatFiles: false,
+      // The option is shown only when upload interception, Session-wide
+      // exclusive reference inventory, and the shipped local provider are all
+      // available. A per-request preflight may still refuse ambiguous state.
+      canDeleteChatFiles: typeof this[OWNER_SERVICES].attachments?.root === 'string'
+        && typeof this[OWNER_SERVICES].attachments?.imageHostPath === 'function'
+        && typeof this[OWNER_SERVICES].attachments?.fileHostPath === 'function'
+        && this[OWNER_SERVICES].fileUploadTracker?.installed === 3
+        && typeof persistence?.open === 'function'
+        && typeof persistence?.flush === 'function'
+        && typeof persistence?.list === 'function',
     }
   }
 
