@@ -5,5 +5,10 @@ updates:
     directory: /
     schedule:
       interval: weekly
+    # Keep the CodeQL init/analyze steps on one immutable release.
+    groups:
+      codeql-action:
+        patterns:
+          - "github/codeql-action/*"
     commit-message:
       prefix: ci
