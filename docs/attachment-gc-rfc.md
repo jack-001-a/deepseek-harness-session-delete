@@ -1,10 +1,29 @@
 # Reference-aware attachment garbage collection RFC
 
-**Status:** Research RFC; no attachment deletion is enabled by this plugin.
+**Status:** A conservative local-provider subset is implemented by the plugin; Host-wide provider collection and a global cross-process lifecycle barrier remain open.
 
 **Scope:** Durable image and generic-file objects owned by the DeepSeek Harness attachment provider. This RFC does not cover arbitrary workspace files, generated files, or spill artifacts.
 
 **Research baseline:** DeepSeek Harness `dsh-v0.2.3-alpha.4` (2026-12-05, commit `da0d984`).
+
+## Current plugin implementation
+
+The plugin now offers an explicit, permanent-only file-cleanup option when its
+local-provider, upload, Session persistence and workspace FileSystem
+instrumentation is available. It inventories Session event references,
+captures completed upload receipts, holds write handles for other cold
+Sessions, validates provider-owned paths and content hashes, and preserves
+shared objects. It separately tracks files created through Harness `ctx.fs`
+operations when the Session ID and writable-root policy are present.
+
+This is intentionally narrower than the Host-owned collector proposed below.
+It does not collect arbitrary workspace paths, shell outputs, temporary spill
+files, files created before tracking starts, or objects whose ownership cannot
+be proven. The Host still lacks a single barrier that coordinates every new
+Session creation and attachment read/write across arbitrary external
+processes. The plugin fails closed for the conditions it can observe and
+documents the remaining lifecycle boundary in
+[Attachment lifecycle](attachment-lifecycle.md).
 
 ## Executive decision
 
