@@ -1,116 +1,104 @@
-# Attachment lifecycle and safe cleanup
+# Attachment and workspace-file lifecycle
 
-## Current behavior
+## Default deletion behavior
 
-Deleting a conversation removes or moves its session record. It does not
-delete:
+Deleting a conversation normally moves its Session artifact into the plugin's
+recoverable Trash. Uploaded attachments and workspace files are retained.
 
-- uploaded image or generic-file attachments;
-- files created in the conversation's workspace;
-- temporary spill files owned by the Host's own cleanup policy;
-- child conversations forked from the deleted parent.
+The delete dialog offers an unchecked **Also delete files uploaded or generated
+in this chat** option only when the Host exposes all of the capabilities this
+implementation needs: the inspected local attachment provider, the three
+public upload methods, Session persistence listing/flush/write handles, and
+the six tracked workspace FileSystem methods.
 
-The confirmation dialog tells users that uploaded attachments and workspace
-files are retained. This behavior is deliberate, not an incomplete
-best-effort cleanup.
+Selecting that option changes the confirmation to **Delete chat and files**.
+It is an irreversible operation: **Move to Trash** is disabled, because the
+attachments and workspace files cannot be restored from the Session Trash.
 
-## Why attachments are retained
+## Uploaded attachments
 
-DeepSeek Harness separates binary attachment storage from the session log.
-A conversation event stores a durable attachment reference; the attachment
-store owns the immutable object. The local implementation uses content-
-addressed objects, and a reference may be used by more than one conversation.
-Resumed and forked sessions can continue to share those objects.
+Harness stores image and generic-file bytes separately from the Session log.
+Session events carry durable references; several Sessions may refer to the
+same content-addressed object. Generic files also have a canonical object and
+one or more display-name aliases.
 
-Consequently, “files used by this conversation” is not equivalent to “files
-owned exclusively by this conversation.” Unlinking every object mentioned in
-one session could make another session's history unreadable.
+For the opt-in path, Session Delete:
 
-Attachment identifiers are opaque. A plugin must not parse an identifier,
-derive a path from it, or directly remove a guessed file under the attachments
-directory. Provider-owned path helpers are for locating objects in supported
-read contexts; a resolved path alone is not proof that an object is no longer
-referenced.
+1. Flushes the Session persistence provider and reads the target Session's
+   complete event history (or the live Session event snapshot).
+2. Captures completed results from the public `fileUploads.upload`,
+   `uploadStream`, and `uploadImageStream` methods, including their staged
+   file/image references. A still-pending upload for the target Session blocks
+   the operation.
+3. Lists stored Sessions and opens write handles for other cold Sessions while
+   it builds the reference inventory. Another live Agent, any remaining Trash
+   entry, an invalid inventory, or a changed Session list blocks cleanup.
+4. Uses the local provider's own `imageHostPath` and `fileHostPath` helpers,
+   then checks that paths remain under the provider root, are regular
+   non-symlink files, match the reference digest, and have the expected size
+   and hard-link topology.
+5. Removes an image object only when no other stored Session references it.
+   For a generic file, it removes only the selected Session's unshared
+   display-name alias; the canonical object is removed only when no other
+   Session reference or unexplained hard link remains.
 
-The pinned Host baseline treats shared immutable objects as retention-neutral.
-Session Delete now recognizes an optional Host callback and invokes it only
-after the Session artifact has been irreversibly removed. That callback can release the
-Session's durable owner rows; it does not remove any image object, generic-file
-object, alias, or workspace file. The inspected Harness upstream baseline has no corresponding provider ledger
-or owner-release adapter. The plugin remains unable to infer
-reference ownership or collect provider objects from one Session log.
+The plugin does not derive storage paths from an attachment ID. It uses the
+provider's path helpers and then independently validates the returned path and
+file identity before unlinking.
 
-## Current Host capability gap
+## Files created through Harness tools
 
-The latest inspected Harness baseline (`dsh-v0.2.3-alpha.4`, commit `da0d984`) exposes provider methods for
-saving, reading, and locating a **known** image or file reference. It does not
-expose a complete object inventory, reference index, temporary upload lease,
-or provider-owned collection operation. The local provider has distinct image
-objects, canonical generic-file objects plus hard-link aliases, write staging,
-and a separate derived request-image cache.
+The Host's `ctx.fs` service is instrumented for `writeText`, `writeBytes`,
+`editText`, `patchText`, `moveFile`, and `deleteFile`. When an operation
+carries a sandbox policy with a Session ID and writable root, the plugin tracks
+the file's creator, subsequent Session writers, provider target key and
+version.
 
-The Host's file-upload service also keeps staged receipts in an in-memory
-`WeakMap` keyed by Session. A completed upload can already be durable before
-its prompt event is committed. A session-log-only scan therefore cannot see
-every object that is still owned by an upload or admission, and the plugin's
-per-session deletion lock does not coordinate concurrent uploads or another
-Harness process. A modification-time rule cannot close either gap.
+A workspace file is eligible only when:
 
-See [Reference-aware attachment GC RFC](attachment-gc-rfc.md) for the
-source-level findings and [Host Attachment Reference API Proposal](host-attachment-reference-api-proposal.md)
-for the full ledger, reconciliation and cross-process requirements.
+- it was created (not merely updated) by the Session being deleted;
+- it remains inside a recorded writable root;
+- no other tracked Session has subsequently written it; and
+- the current provider version still matches the last tracked version.
 
-Session Delete calls the optional Host callback only after successful
-permanent-mode deletion, explicit Trash purge or retention sweep. Trash and
-Restore preserve owners. The separate Host-side SQLite ledger work is
-retention-only in the inspected baseline; no physical collection operation is
-enabled.
+Deletion uses the Host FileSystem `deleteFile` API with the recorded version
+guard and sandbox policy. Existing files first observed through an update are
+never claimed as chat-created.
 
-## Current user-facing contract
+## Deliberate limits
 
-| Data | On moving a conversation to Trash | On permanent deletion/purge |
-|---|---|---|
-| Session transcript/artifact | Moved to the plugin Trash | Removed according to the verified persistence layout |
-| Uploaded attachments | Kept | Kept |
-| Workspace-created files | Kept | Kept |
-| Forked child conversations | Kept | Kept |
-| Plugin audit metadata | Kept within the bounded audit trail | Kept within the bounded audit trail |
+This is a conservative local-provider implementation, not a general filesystem
+sweeper:
 
-Trash retention applies to the session artifact, not to shared attachment
-objects or arbitrary workspace files. A retention sweep may release that
-Session's owner rows only after the trash entry itself has been removed; any
-notification failure leaves stale rows as a safe leak. This owner release is
-not physical attachment cleanup.
+- Files created through shell processes, external plugins, other filesystem
+  APIs, or before this plugin started tracking are not attributed to a Session
+  and are retained.
+- Workspace-file ownership records are process-local; they do not reconstruct
+  historical creators after a Host restart.
+- Shared attachment content and workspace files are retained. Files whose
+  path, digest, version, hard-link count, owner set or Session inventory cannot
+  be verified are retained and counted in the result.
+- The operation refuses while another Session is live, while any Session
+  remains in Trash, or while the target has an upload in progress.
+- The current Harness API does not provide a global lifecycle barrier for
+  Session creation in every external process. All processes writing the same
+  store should load this plugin, and Session creation/forking should be idle
+  during an opt-in deletion. The plugin rechecks the Session inventory during
+  preparation and fails closed when it changes.
+- Spill files and arbitrary temporary files remain under their owning Host
+  subsystem's lifecycle; they are not deleted by this feature.
 
-## Requirements before offering an “also delete files” checkbox
+When preflight fails, no Session deletion is started. If the target was already
+in Trash, the plugin attempts to return it to Trash before reporting the error.
+The completion summary and audit record include removed, shared, and
+unverifiable counts.
 
-A checkbox matching the visual reference must not promise a cleanup action
-that the Host cannot guarantee. Before enabling one, the Host needs an
-explicit, provider-owned capability with all of the following properties:
+## Related design material
 
-1. **Reference inventory.** Determine whether each attachment is referenced by
-   any live, stored, trashed, restored, forked or otherwise retained session,
-   and account for uploads that have been staged but not yet committed.
-2. **Atomicity with new references.** A concurrent message, resume, fork,
-   restore or upload must not create a reference after the collector's
-   unreferenced check but before the object is removed.
-3. **Provider ownership.** The attachment provider, not a plugin-derived path,
-   performs the deletion and verifies the object's identity.
-4. **Conservative failure.** Missing, corrupt, inaccessible or ambiguous
-   reference metadata means “keep the object.” Cleanup must never guess.
-5. **Retention integration.** Moving a transcript to Trash must not make its
-   attachments eligible for collection before the transcript's retention
-   period ends, unless the product explicitly defines a different contract.
-6. **Preview and audit.** The Host should return a dry-run summary (counts and
-   bytes, not file contents), then record what the collector actually removed.
-7. **Cross-process coordination.** Collection must be coordinated with the
-   Host's attachment writer and session mutation lifecycle, not merely with
-   this plugin's per-session lock.
-
-Once such a capability exists, a future UI could offer a clearly worded,
-opt-in “also remove files proven to be unused” setting with an explicit
-summary. It must never mean “delete every attachment referenced in this
-conversation,” because references can be shared.
-
-Until then, keeping files and explaining that behavior is the correct safe
-contract.
+The [reference-aware attachment GC RFC](attachment-gc-rfc.md) describes the
+remaining Host-wide provider-ledger and cross-process lifecycle requirements.
+The [Host Attachment Reference API Proposal](host-attachment-reference-api-proposal.md)
+documents the stronger provider-owned API that would eventually replace
+plugin-side knowledge of the local provider layout. The
+[executable attachment reference contract](attachment-reference-conformance.md)
+contains the owner/lease conformance model.
