@@ -78,6 +78,7 @@ export function collectAttachmentReferences(values) {
 
 /** Capture completed uploads, including staged receipts not yet appended to the Session log. */
 export function installFileUploadTracking(fileUploads, logger) {
+  const owner = fileUploads?.[Symbol.for('cordis.original')] ?? fileUploads
   const tracker = {
     refs: new Map(),
     pending: new Map(),
@@ -96,7 +97,7 @@ export function installFileUploadTracking(fileUploads, logger) {
   ]
   for (const [name, getSessionId] of methods) {
     let original
-    try { original = fileUploads?.[name] } catch { original = undefined }
+    try { original = owner?.[name] } catch { original = undefined }
     if (typeof original !== 'function') continue
     const wrapped = function (...args) {
       let sessionId
@@ -131,7 +132,7 @@ export function installFileUploadTracking(fileUploads, logger) {
         const descriptor = Object.getOwnPropertyDescriptor(original, key)
         if (descriptor !== undefined) Object.defineProperty(wrapped, key, descriptor)
       }
-      Object.defineProperty(fileUploads, name, {
+      Object.defineProperty(owner, name, {
         configurable: true,
         writable: true,
         value: wrapped,
@@ -153,6 +154,7 @@ export function installFileUploadTracking(fileUploads, logger) {
  * existing untracked path never makes it eligible for deletion.
  */
 export function installFileSystemTracking(fileSystem, logger) {
+  const owner = fileSystem?.[Symbol.for('cordis.original')] ?? fileSystem
   const tracker = {
     records: new Map(),
     installed: 0,
@@ -233,7 +235,7 @@ export function installFileSystemTracking(fileSystem, logger) {
 
   const wrap = (name, handler) => {
     let original
-    try { original = fileSystem?.[name] } catch { original = undefined }
+    try { original = owner?.[name] } catch { original = undefined }
     if (typeof original !== 'function') return
     const wrapped = function (...args) {
       let result
@@ -249,7 +251,7 @@ export function installFileSystemTracking(fileSystem, logger) {
         const descriptor = Object.getOwnPropertyDescriptor(original, key)
         if (descriptor !== undefined) Object.defineProperty(wrapped, key, descriptor)
       }
-      Object.defineProperty(fileSystem, name, {
+      Object.defineProperty(owner, name, {
         configurable: true,
         writable: true,
         value: wrapped,
