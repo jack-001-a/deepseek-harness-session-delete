@@ -15,7 +15,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - Prefer the public Harness 0.3 SessionPersistence snapshot location and provider config root; retain guarded 0.2 locator/root compatibility.
 - Register the Session delete action through the structured `contextMenus` service, preserving the legacy Session-menu Slot as a fallback.
-- Expand the declared Harness range through 0.3.0-rc.2 (with 0.2.2-rc.4 as the minimum because it ships the structured context-menu package) and include that client package in the browser injection list.
+- Extend real Harness integration coverage through 0.3.0-rc.3, including two-process persistence and Web/Chromium UI lanes.
+- Capture public AgentHandle values from `agents.create`, `resume` and `createFromData`; use the exact owner disposer for live deletion instead of removing Agents through private registry internals.
 
 ### Added
 
@@ -27,6 +28,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Dispose live Agents through their captured public `AgentHandle` and fail closed when a pre-existing Agent has no available owner handle, preserving the Session and artifact instead of leaking its loop, scope or persistence writer.
 - Record actual filesystem-removal attempt counts in bounded audit metadata, including failed permanent deletes, manual purges and retention sweeps; test the full retry count.
 - Mark successful deletions as partial in the audit trail when workspace, projection-cache or supported attachment-owner cleanup remains incomplete; distinguish an absent optional Host callback from a callback failure. Also keep stored-session deletion successful when its removal event listener throws, and audit that notification failure as partial.
 

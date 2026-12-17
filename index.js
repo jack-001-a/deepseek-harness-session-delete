@@ -43,6 +43,8 @@ const REMOTE_METHODS = '@deepseek-ai/dsh-typert-protocol/remote-methods'
 const TRACKER = Symbol.for('cordis.tracker')
 /** Captured owner-scope dependencies; Symbol keys bypass Cordis service re-tracing. */
 const OWNER_SERVICES = Symbol.for('ybbmm.dsh-session-delete.owner-services')
+/** Captured public AgentHandle owners; private registry removal is not Agent teardown. */
+const AGENT_HANDLE_TRACKER = Symbol.for('ybbmm.dsh-session-delete.agent-handle-tracker')
 /** Bounded retries for a removal a closing writer may still be holding open. */
 const REMOVE_ATTEMPTS = 8
 /** First back-off delay; doubled per attempt up to the ceiling. */
@@ -728,6 +730,63 @@ function reducedHeader(header) {
  * @param ctx - the plugin context passed to apply().
  * @returns a plain, stable dependency facade.
  */
+/**
+ * Capture the public AgentHandle returned by every production Agent creation path.
+ * The Session Controller exposes only a bare Agent after resume, so observing
+ * `agent/created` is not enough to later perform the owner's ordered teardown.
+ * @param agents - the Host AgentRegistry service.
+ * @param fallbackContext - plugin context used only when the registry has no owner context.
+ * @returns the shared tracker, or undefined when the service cannot be instrumented safely.
+ */
+function installAgentHandleTracking(agents, fallbackContext) {
+  if (agents === null || (typeof agents !== 'object' && typeof agents !== 'function')) return undefined
+  let tracker
+  try { tracker = agents[AGENT_HANDLE_TRACKER] } catch { tracker = undefined }
+  if (tracker?.handles instanceof Map) return tracker
+  tracker = { handles: new Map(), wrapped: new Set(), observing: false }
+  try { Object.defineProperty(agents, AGENT_HANDLE_TRACKER, { configurable: true, value: tracker }) }
+  catch (error) {
+    fallbackContext?.logger?.warn(`sessionDelete: AgentHandle tracking is unavailable: ${String(error)}`)
+    return undefined
+  }
+  let wrappedCount = 0
+  for (const methodName of ['create', 'resume', 'createFromData']) {
+    let original
+    try { original = agents[methodName] } catch { original = undefined }
+    if (typeof original !== 'function') continue
+    const wrapped = async function (...args) {
+      const handle = await Reflect.apply(original, this, args)
+      const id = handle?.agent?.id
+      if (typeof id === 'string' && typeof handle?.dispose === 'function') tracker.handles.set(id, handle)
+      return handle
+    }
+    try {
+      Object.defineProperty(agents, methodName, { configurable: true, writable: true, value: wrapped })
+      tracker.wrapped.add(methodName)
+      wrappedCount += 1
+    } catch (error) {
+      fallbackContext?.logger?.warn(`sessionDelete: could not observe agents.${methodName}(): ${String(error)}`)
+    }
+  }
+  let ownerContext
+  try { ownerContext = agents.ctx } catch { ownerContext = undefined }
+  ownerContext ??= fallbackContext
+  if (ownerContext && typeof ownerContext.on === 'function' && !tracker.observing) {
+    try {
+      ownerContext.on('agent/disposed', ({ agent }) => {
+        const id = agent?.id
+        if (typeof id !== 'string') return
+        const current = tracker.handles.get(id)
+        if (current?.agent === agent) tracker.handles.delete(id)
+      })
+      tracker.observing = true
+    } catch (error) {
+      fallbackContext?.logger?.warn(`sessionDelete: could not observe agent disposal events: ${String(error)}`)
+    }
+  }
+  if (wrappedCount === 0) fallbackContext?.logger?.warn('sessionDelete: no public Agent creation methods could be wrapped; live Agent deletion will fail closed')
+  return tracker
+}
 function captureOwnerServices(ctx) {
   const services = Object.create(null)
   const names = [
@@ -756,6 +815,7 @@ function captureOwnerServices(ctx) {
     services[name] = value
   }
   try { services.logger = ctx?.logger } catch { services.logger = undefined }
+  services.agentHandleTracker = installAgentHandleTracking(services.agents, ctx)
   for (const name of ['waterfall', 'parallel', 'emit']) {
     try {
       const method = ctx?.[name]
@@ -1401,13 +1461,23 @@ class SessionDeleteService {
       // 4. Children survive their parent: name them so the browser can say so.
       const { ids: children, count: childrenCount } = await this.listChildren(sessionId)
 
-      // 5. Stop what is left, then let a live session leave the stores so its
-      //    writer closes. The writer itself removes its handle on
-      //    `session/disposed`; the removal below retries through that delay.
+      // 5. Request any non-Session work to stop after the activity preflight.
+      //    A running turn/job/subagent/schedule was refused above, not hidden.
       await ctx.parallel('workspace/session-stop', { sessionId }).catch(() => {})
       if (live) {
-        await ctx.sessions.flush(live).catch(() => {})
-        this.detach(sessionId)
+        const agents = optionalService(ctx, 'agents')
+        const liveAgent = typeof agents?.get === 'function' ? agents.get(sessionId) : undefined
+        if (liveAgent !== undefined) {
+          // Only the public AgentHandle owns the ordered loop → data close →
+          // Agent detach → Session detach lifecycle. Never call private
+          // detachEntered() on a live Agent: that leaks its scope and writer.
+          await this.disposeLiveAgent(sessionId, liveAgent)
+        } else {
+          // A Session without an Agent still needs a durability barrier and
+          // its exact SessionStore detach capability before the file can move.
+          await ctx.sessions.flush(live)
+          this.detachSession(sessionId)
+        }
       }
 
       // 5b. On handle-based Hosts, wait for the just-detached live writer to
@@ -1510,28 +1580,80 @@ class SessionDeleteService {
    * Remove one session from the live session and agent stores.
    * @param sessionId - durable Session identity.
    */
-  detach(sessionId) {
+  /**
+   * Fully release a live Agent through the public handle returned to its owner.
+   * @param sessionId - durable Session identity.
+   * @param agent - the exact Agent currently published for this Session.
+   */
+  async disposeLiveAgent(sessionId, agent) {
     const ctx = this[OWNER_SERVICES]
-    const sessions = optionalService(ctx, 'sessions')
-    const entry = sessions?.store?.get(sessionId)
-    if (entry && typeof sessions.detachEntered === 'function') {
-      try {
-        sessions.detachEntered(entry)
-      } catch (error) {
-        ctx.logger?.warn(`sessionDelete: detaching session "${sessionId}" failed: ${String(error)}`)
-      }
+    const tracker = ctx.agentHandleTracker
+    const handle = tracker?.handles?.get(sessionId)
+    if (!handle || handle.agent !== agent || typeof handle.dispose !== 'function') {
+      throw new SessionDeleteError(
+        'session-delete/live-owner-unavailable',
+        `sessionDelete: live Agent "${sessionId}" has no captured public AgentHandle; nothing was removed`,
+        { sessionId, reason: 'missing-agent-handle' },
+      )
     }
+    try {
+      await handle.dispose()
+    } catch (error) {
+      throw new SessionDeleteError(
+        'session-delete/live-owner-unavailable',
+        `sessionDelete: the owner of live Agent "${sessionId}" could not finish teardown; nothing was removed`,
+        { sessionId, reason: 'agent-dispose-failed', causeName: error?.name },
+      )
+    }
+    tracker.handles.delete(sessionId)
     const agents = optionalService(ctx, 'agents')
-    const agentEntry = agents?.store?.get(sessionId)
-    if (agentEntry && typeof agents.detachEntered === 'function') {
-      try {
-        agents.detachEntered(agentEntry)
-      } catch (error) {
-        ctx.logger?.warn(`sessionDelete: detaching agent "${sessionId}" failed: ${String(error)}`)
-      }
+    const sessions = optionalService(ctx, 'sessions')
+    if (agents?.get?.(sessionId) !== undefined || sessions?.get?.(sessionId) !== undefined) {
+      throw new SessionDeleteError(
+        'session-delete/live-owner-unavailable',
+        `sessionDelete: the live Agent "${sessionId}" did not fully leave its Host registries; nothing was removed`,
+        { sessionId, reason: 'agent-still-registered' },
+      )
     }
   }
 
+  /**
+   * Detach a live Session that has no Agent, using its exact Store capability.
+   * @param sessionId - durable Session identity.
+   */
+  detachSession(sessionId) {
+    const ctx = this[OWNER_SERVICES]
+    const sessions = optionalService(ctx, 'sessions')
+    const entry = sessions?.store?.get(sessionId)
+    if (!entry) {
+      if (sessions?.get?.(sessionId) !== undefined) {
+        throw new SessionDeleteError(
+          'session-delete/live-owner-unavailable',
+          `sessionDelete: the live Session "${sessionId}" has no exact detach capability; nothing was removed`,
+          { sessionId, reason: 'missing-session-entry' },
+        )
+      }
+      return
+    }
+    try {
+      if (typeof entry.detach === 'function') entry.detach()
+      else if (typeof sessions.detachEntered === 'function') sessions.detachEntered(entry)
+      else throw new Error('The Session Store exposes no detach capability.')
+    } catch (error) {
+      throw new SessionDeleteError(
+        'session-delete/live-owner-unavailable',
+        `sessionDelete: the live Session "${sessionId}" could not be detached safely; nothing was removed`,
+        { sessionId, reason: 'session-detach-failed', causeName: error?.name },
+      )
+    }
+    if (sessions.get?.(sessionId) !== undefined) {
+      throw new SessionDeleteError(
+        'session-delete/live-owner-unavailable',
+        `sessionDelete: the live Session "${sessionId}" remained registered after detach; nothing was removed`,
+        { sessionId, reason: 'session-still-registered' },
+      )
+    }
+  }
   /**
    * Release membership, saved order, pin and archive mark for one session.
    *

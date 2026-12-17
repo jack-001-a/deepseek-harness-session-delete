@@ -8,6 +8,7 @@
       name: '@ybbmm/dsh-session-delete'
       inject:
         - sessions
+        - agents
         - sessionPersistence
         - workspaceRegistry
       config:

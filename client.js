@@ -60,6 +60,7 @@ window.__ModuleLoader__.load({
       'session-delete/trash-unavailable': 'error.trashUnavailable',
       'session-delete/conflict': 'error.conflict',
       'session-delete/files-unsupported': 'error.filesUnsupported',
+      'session-delete/live-owner-unavailable': 'error.liveOwnerUnavailable',
     })
 
     /**
@@ -184,6 +185,7 @@ window.__ModuleLoader__.load({
       'error.trashUnavailable': 'The Trash is not available on this device, so nothing was deleted.',
       'error.conflict': 'This conversation changed while it was being deleted. Nothing was deleted — please try again.',
       'error.filesUnsupported': 'Safe file cleanup is unavailable on this Host. The conversation can be deleted while its files are kept.',
+      'error.liveOwnerUnavailable': 'This conversation is still attached to a live Agent, but its teardown handle is unavailable. Nothing was deleted. Restart the Harness or retry after the Agent has been released.',
       'error.unknown': 'The conversation could not be deleted.',
     }
     const zh = {
@@ -282,6 +284,7 @@ window.__ModuleLoader__.load({
       'error.trashUnavailable': '本机没有可用的回收站，本次未删除任何内容。',
       'error.conflict': '该对话在删除过程中发生了变化，本次未删除任何内容，请重试。',
       'error.filesUnsupported': '当前宿主不支持安全文件清理。可以仅删除会话并保留文件。',
+      'error.liveOwnerUnavailable': '此对话仍挂载在实时 Agent 上，但无法取得它的安全释放句柄。本次未删除任何数据；请重启 Harness，或等 Agent 释放后重试。',
       'error.unknown': '该对话未能删除。',
     }
 

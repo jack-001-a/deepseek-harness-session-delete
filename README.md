@@ -70,8 +70,13 @@ attachment reference contract](docs/attachment-reference-conformance.md).
 
 The default mode is `trash`:
 
-1. Running work is stopped and, when supported, the Host-native
-   persistence write lease is acquired.
+1. Deletion is refused while the Session owns a running Agent turn, subagent,
+   job or scheduled task; stop that work first. An idle live Agent is released
+   through the captured public Harness `AgentHandle.dispose()` capability,
+   which waits for loop shutdown and persistence-handle closure. If a live Agent
+   predates the plugin or its owner handle cannot be captured, deletion fails
+   closed before any artifact is moved. The Host-native write lease is then
+   acquired when supported.
 2. The artifact is **moved** into a Trash area next to the session store. Its
    manifest records the original path, deletion time, surviving child
    conversations, and a fresh snapshot of workspace accounting — owning
@@ -189,8 +194,8 @@ exclusion from this change.
 
 CI runs the plugin and the real Harness JSONL persistence provider in two
 independent Node processes sharing one store (Linux, Node 24), against pinned
-Harness **0.2.2-rc.4**, **0.2.2-rc.5**, **0.2.3-alpha.2**, **0.2.3-alpha.4**
-and **0.3.0-rc.2**.
+Harness **0.2.2-rc.4**, **0.2.2-rc.5**, **0.2.3-alpha.2**, **0.2.3-alpha.4**,
+**0.3.0-rc.2** and **0.3.0-rc.3**.
 The tests verify that a peer-held
 native write lease blocks deletion without damaging the session, that deletion
 succeeds after the peer releases the lease while moving `session.lock` with
@@ -202,7 +207,7 @@ Desktop/Web application startup or UI test. See the
 
 ### Real Harness Web UI test
 
-The latest pinned Harness lane also boots the real Web frontend and Host,
+The pinned **0.3.0-rc.2** and **0.3.0-rc.3** Harness lanes also boot the real Web frontend and Host,
 installs this package as a local Profile layer, and drives Chromium through
 both Session sidebar delete entry points, the Host confirmation Modal, the
 Trash manager and Restore. It verifies the durable session file and workspace
@@ -388,13 +393,14 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
   supported version is **0.2.2-rc.4**, the first pinned release in this
   compatibility matrix with the structured Session context-menu package.
   The two-process persistence matrix covers **0.2.2-rc.4**, **0.2.2-rc.5**,
-  **0.2.3-alpha.2**, **0.2.3-alpha.4** and **0.3.0-rc.2**. The real Harness
-  Web/Chromium lane runs against **0.2.3-alpha.2** and **0.3.0-rc.2**. These
+  **0.2.3-alpha.2**, **0.2.3-alpha.4**, **0.3.0-rc.2** and **0.3.0-rc.3**.
+  The real Harness Web/Chromium lane runs against **0.2.3-alpha.2**,
+  **0.3.0-rc.2** and **0.3.0-rc.3**. These
   are integration gates, not Desktop packaging certification for every version.
 - The package declares
   `engines.dsh: >=0.2.2-rc.4 <0.3.0 || >=0.3.0-rc.2 <0.4.0`. Treat this as
   the supported range, not a claim that every prerelease was manually tested.
-  Harness **0.3.0-rc.2** requires Node.js **24.22.3+** in the 24.x line or
+  Harness **0.3.0-rc.2** and **0.3.0-rc.3** require Node.js **24.22.3+** in the 24.x line or
   **26.13.1+** in the 26.x line.
 - **No additional npm runtime dependencies.** The Host bundle uses Node
   built-ins; the browser integration uses the Harness-injected primitives and
@@ -537,7 +543,7 @@ DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积
 
 **新增内容**：通过 Harness 结构化 Session context-menu API 加入会话「…」菜单的**红色「删除聊天」**（位于原生归档操作之后）、会话行悬停时的垃圾桶按钮，以及一个参考原生桌面体验的确认卡片，显示聊天标题、是否可恢复和文件保留状态；永久删除通过明确的最终确认按钮执行。删除后确认框会原地显示结果，并提供**还原**与**彻底删除**两个后续操作。删除当前正在看的对话后，会在同一工作区重新打开一个新会话。侧边栏「设置」上方新增**回收站管理入口**，显示回收站数量，可按会话名称或 ID 搜索；恢复会话；单条永久删除需输入完整会话 ID，批量永久删除需额外确认选中数量。列表优先显示已保存的对话名称，旧条目回退显示会话 ID 与删除时间，不向浏览器暴露原始文件路径。支持逐项选择或按当前搜索结果批量选择并依次恢复；批量永久删除需要额外的最终确认，处于工作区重挂接待完成状态的条目不会被批量清除，失败条目会保留以便重试。批量操作过程中可以请求在当前宿主事务完成后停止，不会强制中断正在执行的文件操作；未处理条目会继续保持选中。切换搜索词会清空选择，避免误操作隐藏条目。回收站管理器使用可访问的模态对话框：Tab/Shift+Tab 在对话框内循环；没有 Host 操作进行时可按 Escape 关闭，关闭后焦点返回侧边栏入口。Host 操作期间搜索框会暂时禁用，避免清空失败或未处理条目的重试选择。
 
-**删除顺序是事务式的**：解析目标 → 拒绝运行中的工作 → 停止并摘除活跃会话 → 在支持新式持久化接口的 Harness 上取得宿主原生写租约 → **把日志移出存储**（移出前先把工作区记账写入回收站清单：所属工作区、显示位置锚点、置顶/归档标记）→ 释放宿主租约 → 释放工作区记账 → 在可恢复回收站模式下保留会话列表投影（包括标题），以便还原时重建原始列表行；仅永久删除、手动彻底清除或保留期清扫后才删除该投影 → 广播移除事件。若另一个 Harness 写入者仍持有会话租约，会返回 `session-delete/locked`，本次不移动文件。
+**删除顺序是事务式的**：解析目标 → 拒绝仍在运行的 Agent 轮次、子 Agent、任务或计划任务（需先停止这些工作）→ 对空闲的实时 Agent 使用捕获的官方 `AgentHandle.dispose()` 完成循环收敛与持久化句柄关闭；无法取得句柄时安全拒绝且不移动文件 → 在支持新式持久化接口的 Harness 上取得宿主原生写租约 → **把日志移出存储**（移出前先把工作区记账写入回收站清单：所属工作区、显示位置锚点、置顶/归档标记）→ 释放宿主租约 → 释放工作区记账 → 在可恢复回收站模式下保留会话列表投影（包括标题），以便还原时重建原始列表行；仅永久删除、手动彻底清除或保留期清扫后才删除该投影 → 广播移除事件。若另一个 Harness 写入者仍持有会话租约，会返回 `session-delete/locked`，本次不移动文件。
 
 **还原是完整的**：文件移回后，插件会按清单重新挂回工作区、回复到原来的显示位置（锚点仍存在时）、重新置顶或归档，并向界面广播 `api-session/added`，所以**不必重启就能在侧边栏重新看到**。重新挂接失败时不会假装成功：结果会给出 `reattached: false` 与 `needsRestart: true`，文件保持在原位，回收站条目保留为 `accounting-pending`，再点一次「恢复」只补做记账、不会重复移动文件。旧版本（0.3.0 及更早）写入的条目没有记账信息，只会尽力按 `cwd` 推断工作区，必要时仍需重启。
 
@@ -547,7 +553,7 @@ DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积
 
 **不会删的**：附件目录（按内容寻址、可能被多个会话共享）、工作区中由对话上传或创建的文件、临时 spill 文件、由该对话分叉出的子会话（确认框会提示数量）。当前 Host 不支持安全文件清理时，确认框会明确说明文件会保留，删除会话不再被一个无法执行的清理选项阻断；只有 Host 明确提供安全清理能力时，才显示默认不勾选的可选项。当前插件版本支持可选 Host 回调 `fileUploads.onSessionPermanentlyPurged(sessionId)`：仅在永久删除模式、手动永久清除或回收站保留期清理真正移除 Session artifact 后调用；移入回收站和还原都保留附件 owner。回调失败会记录警告并保留过量引用，不会把已经成功的日志删除报告成失败。该回调只释放引用记录，不会 unlink 附件；本次核对的 Harness 上游版本尚未包含 Provider 引用账本或 owner 释放实现，因此该可选回调在该版本中不会实际释放 owner。当前尚未开放物理 GC。详见 [附件生命周期说明](docs/attachment-lifecycle.md)、[安全 GC 设计 RFC](docs/attachment-gc-rfc.md) 和 [Host 附件引用 API 提案](docs/host-attachment-reference-api-proposal.md)。
 
-**错误码**：`active`（仍有运行中的工作）、`locked`（另一个 Harness 写入者仍持有租约）、`not-found`（已删除或不存在）、`io`（文件无法移动，未做任何改动）、`unsupported-store`（当前版本无法定位文件）、`unreadable`（日志无法读取）、`unsafe-path`（目标不在会话存储根目录内）、`trash-unavailable`、`conflict`、`invalid-request`（请求非法）。
+**错误码**：`active`（仍有运行中的工作）、`locked`（另一个 Harness 写入者仍持有租约）、`not-found`（已删除或不存在）、`io`（文件无法移动，未做任何改动）、`unsupported-store`（当前版本无法定位文件）、`unreadable`（日志无法读取）、`unsafe-path`（目标不在会话存储根目录内）、`trash-unavailable`、`conflict`、`invalid-request`（请求非法）、`live-owner-unavailable`（实时 Agent 的所有者释放句柄不可用，本次未删除）。
 
 **路径安全**：只会删除存储定位器明确给出的 `dir` 或 `file`；既检查归一化后的路径，也解析现存路径组件中的符号链接。任何最终指向会话存储根目录之外的路径都会被拒绝，不做任何改动。
 
@@ -555,7 +561,7 @@ DeepSeek Harness 只能归档会话、无法真正删除，日志会一直堆积
 
 **审计**：每次删除、还原、彻底删除都会向回收站旁的 `audit.jsonl` 追加一条记录（动作、会话 ID、结果、时间），**不写入任何对话内容**。
 
-**兼容性**：桌面/Web UI 已在 DeepSeek Harness `0.2.1-rc.2`（Windows，中英文界面）上人工验证；双进程 JSONL 写租约 CI 覆盖 `0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.2`、`0.2.3-alpha.4` 和 `0.3.0-rc.2`；真实 Harness Web/Chromium UI CI 覆盖 `0.2.3-alpha.2` 与 `0.3.0-rc.2`（Linux / Node 24）。当前支持范围从 `0.2.2-rc.4` 起：`>=0.2.2-rc.4 <0.3.0 || >=0.3.0-rc.2 <0.4.0`。Harness `0.3.0-rc.2` 要求 Node.js 24.22.3+（24.x）或 26.13.1+（26.x）。没有额外 npm 运行时依赖；Host 使用 Node 内置模块，浏览器端由 Harness 注入结构化 context-menu 服务与 UI primitives。实现依赖少量宿主接口（会话持久化、工作区注册表、会话列表状态与事件、投影缓存和 API Gateway 远程派发），因此宿主接口变化时可能需要适配。0.3 优先从公开的 `sessionPersistence.stat().location` 和 `config.root` 读取文件位置，0.2 兼容路径使用旧 `locate()` / `root`；均会执行相同的路径包含性和符号链接校验。当前 handle-based Host 仅验证官方 JSONL 会话目录；上游 SQLite provider 将多个会话存入共享数据库，且没有逐会话删除/保留 API，因此插件会禁用该存储上的删除入口，并在 Host 端提前拒绝直接调用，不会先停止或摘除活跃会话。
+**兼容性**：桌面/Web UI 已在 DeepSeek Harness `0.2.1-rc.2`（Windows，中英文界面）上人工验证；双进程 JSONL 写租约 CI 覆盖 `0.2.2-rc.4`、`0.2.2-rc.5`、`0.2.3-alpha.2`、`0.2.3-alpha.4`、`0.3.0-rc.2` 和 `0.3.0-rc.3`；真实 Harness Web/Chromium UI CI 覆盖 `0.2.3-alpha.2`、`0.3.0-rc.2` 与 `0.3.0-rc.3`（Linux / Node 24）。当前支持范围从 `0.2.2-rc.4` 起：`>=0.2.2-rc.4 <0.3.0 || >=0.3.0-rc.2 <0.4.0`。Harness `0.3.0-rc.2` 与 `0.3.0-rc.3` 要求 Node.js 24.22.3+（24.x）或 26.13.1+（26.x）。没有额外 npm 运行时依赖；Host 使用 Node 内置模块，浏览器端由 Harness 注入结构化 context-menu 服务与 UI primitives。实现依赖少量宿主接口（会话持久化、工作区注册表、会话列表状态与事件、投影缓存和 API Gateway 远程派发），因此宿主接口变化时可能需要适配。0.3 优先从公开的 `sessionPersistence.stat().location` 和 `config.root` 读取文件位置，0.2 兼容路径使用旧 `locate()` / `root`；均会执行相同的路径包含性和符号链接校验。当前 handle-based Host 仅验证官方 JSONL 会话目录；上游 SQLite provider 将多个会话存入共享数据库，且没有逐会话删除/保留 API，因此插件会禁用该存储上的删除入口，并在 Host 端提前拒绝直接调用，不会先停止或摘除活跃会话。
 
 **已知限制**：没有全局 toast（插件无法使用该槽位），确认框内的原地提示即反馈；界面文案仅中英文；旧版 Harness 没有 `sessionPersistence.open()` 时仍只有插件实例间的协作锁；restore 的目标路径尚无宿主级预留接口，因此仍不能阻止另一个 Harness 创建同 ID 会话。双进程测试已验证对端在 Restore 原子提升前创建目标时，双方文件都会保留，但这属于冲突保护而非 ID 预留，冲突仍需后续解决。POSIX 永久删除后会保留空目录中的 `session.lock` 稳定锁文件（不会被会话列表视为有效会话）；从未落盘的空白会话删除后，宿主内存里的 pending 条目可能要等重启才彻底消失。还原的精确程度受宿主 API 限制：显示位置只在锚点仍存在时恢复，否则排到最前；置顶只能前置、无法还原其在置顶集合中的旧顺序；记账恢复失败时需重启后由启动引导重新接管。
 

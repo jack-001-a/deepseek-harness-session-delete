@@ -176,6 +176,12 @@ it('deletes from the real session menu, then restores through the real Trash man
     )
     await workspace.attachSession(sessionId)
     await scaffold.ctx.sessionController.rename({ sessionId, title: sessionTitle })
+    // Resolve the cold Session into a live, idle Agent. The Host delete action
+    // must release it through the exact public AgentHandle returned by resume().
+    const resolved = await scaffold.ctx.sessionController.resolveAgent(sessionId)
+    if ('error' in resolved) throw resolved.error
+    expect(scaffold.ctx.agents.get(sessionId)).toBe(resolved.agent)
+    expect(scaffold.ctx.sessions.get(sessionId)).toBe(resolved.agent.session)
     // The real profile mounts the Host half from cordis.patch.yml. Loading the
     // client entry below makes the published browser bundle join the actual
     // sidebar/menu/footer slots in this Host instance.
@@ -261,6 +267,8 @@ it('deletes from the real session menu, then restores through the real Trash man
       return stored?.header?.id
     }, { timeout: 15_000 }).toBeUndefined()
     await expect.poll(() => workspace.record.sessionIds.includes(sessionId)).toBe(false)
+    expect(scaffold.ctx.agents.get(sessionId)).toBeUndefined()
+    expect(scaffold.ctx.sessions.get(sessionId)).toBeUndefined()
     await expectCount(row, 0, 15_000)
 
     // The real sidebar footer action opens the Host-backed Trash index. Restore

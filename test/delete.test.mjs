@@ -37,14 +37,19 @@ function harness(options = {}) {
   }
   const extra = options.services ?? {}
   const sessions = {
-    get: () => options.live,
-    store: new Map(),
-    flush: async () => {
+    get: (id) => id === options.live?.id && sessions.store.has(id) ? options.live : undefined,
+    store: new Map(),    flush: async () => {
       calls.flushed.push(SESSION_ID)
     },
     detachEntered: (entry) => {
       calls.detached.push(entry.id)
+      sessions.store.delete(entry.id)
     },
+  }
+  if (options.live) {
+    const entry = { id: options.live.id }
+    entry.detach = () => sessions.detachEntered(entry)
+    sessions.store.set(entry.id, entry)
   }
   const persistence = {
     // The shipped JSONL backend publishes its root; the plugin uses it as
@@ -64,6 +69,7 @@ function harness(options = {}) {
 
   const ctx = {
     sessions,
+    agents: extra.agents,
     sessionPersistence: persistence,
     fileUploads: extra.fileUploads,
     waterfall: async (_name, _payload, base) => (options.activity ? options.activity : base()),
@@ -932,28 +938,65 @@ test('unmaterialized session: nothing is removed, but the row is still released'
   assert.deepEqual(h.calls.stopped, [SESSION_ID])
 })
 
-test('live session: flushes, detaches, and lets the session announce its own removal', async () => {
+test('live Agent deletion uses the captured public AgentHandle disposer', async () => {
   const store = await makeStore()
   const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: store.dir } }
+  const agent = { id: SESSION_ID, session: live, status: 'idle' }
+  const agentDisposals = []
+  let h
+  let onAgentDisposed
   const agents = {
-    store: new Map([[SESSION_ID, { id: 'agent' }]]),
-    detachEntered: (entry) => detachAgent(entry),
+    ctx: { on: (event, callback) => { if (event === 'agent/disposed') onAgentDisposed = callback } },
+    store: new Map([[SESSION_ID, agent]]),
+    get(id) { return this.store.get(id) },
+    async create() {
+      return {
+        agent,
+        dispose: async () => {
+          agentDisposals.push(agent.id)
+          agents.store.delete(agent.id)
+          h.ctx.sessions.store.get(agent.id)?.detach?.()
+          onAgentDisposed?.({ agent })
+        },
+      }
+    },
   }
-  const agentDetaches = []
-  const detachAgent = (entry) => agentDetaches.push(entry.id)
-  const h = harness({ ...storedTarget(store), live, services: { agents } })
-  h.ctx.sessions.store.set(SESSION_ID, { id: SESSION_ID })
+  h = harness({ ...storedTarget(store), live, services: { agents } })
+  await h.ctx.agents.create() // exercise the same public method wrapper the Host uses
 
   const outcome = await h.service.delete(SESSION_ID)
 
   assert.equal(outcome.wasLive, true)
-  assert.deepEqual(h.calls.flushed, [SESSION_ID])
+  assert.deepEqual(agentDisposals, [SESSION_ID])
+  assert.deepEqual(h.calls.flushed, [], 'AgentHandle.dispose owns the final flush and close')
   assert.deepEqual(h.calls.detached, [SESSION_ID])
-  assert.deepEqual(agentDetaches, ['agent'])
-  // The disposed session emits `api-session/removed` itself; emitting again
-  // would double-apply the removal on the browser.
+  assert.equal(h.ctx.agents.get(SESSION_ID), undefined)
+  assert.equal(h.ctx.sessions.get(SESSION_ID), undefined)
+  // session/disposed emits api-session/removed; the plugin must not emit twice.
   assert.deepEqual(h.calls.emitted, [])
   await assert.rejects(stat(store.log), (error) => error.code === 'ENOENT')
+})
+
+test('live Agent without a captured owner handle fails closed before moving its artifact', async () => {
+  const store = await makeStore()
+  const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: store.dir } }
+  const agent = { id: SESSION_ID, session: live, status: 'idle' }
+  const agents = {
+    ctx: { on: () => {} },
+    store: new Map([[SESSION_ID, agent]]),
+    get(id) { return this.store.get(id) },
+  }
+  const h = harness({ ...storedTarget(store), live, services: { agents } })
+
+  await assert.rejects(h.service.delete(SESSION_ID), (error) => {
+    assert.equal(error.code, 'session-delete/live-owner-unavailable')
+    assert.equal(error.details.reason, 'missing-agent-handle')
+    return true
+  })
+  assert.ok((await stat(store.log)).isFile(), 'a refusal must preserve the durable artifact')
+  assert.equal(h.ctx.sessions.get(SESSION_ID), live)
+  assert.equal(h.ctx.agents.get(SESSION_ID), agent)
+  assert.deepEqual(h.calls.detached, [])
 })
 
 test('stored deletion holds the Host write lease until its artifact has moved to trash', async () => {
