@@ -455,3 +455,41 @@ test('blocks workspace-only cleanup when another Session has a live Agent', asyn
     /Another chat .* is active/,
   )
 })
+
+
+test('retains a chat-created workspace file after another Session reads it through the Host event', async () => {
+  const target = { targetKey: 'read-shared-key', displayPath: '/workspace/generated.md' }
+  let observed
+  let deletes = 0
+  const fs = {
+    async resolve(path) { return { targetKey: 'root:' + path, displayPath: path } },
+    contains(root, child) { return child.displayPath.startsWith(root.displayPath + '/') },
+    async stat() { return { type: 'file', version: 'v1' } },
+    async writeText() { return { operation: 'create', version: 'v1', before: null, after: 'generated' } },
+    async writeBytes() { return { operation: 'create', version: 'v1' } },
+    async editText() { return { version: 'v1' } },
+    async patchText() { return { version: 'v1' } },
+    async deleteFile() { deletes += 1; return { before: null } },
+    async moveFile() { return { sourceDeleted: false } },
+  }
+  const context = {
+    on(event, listener) {
+      if (event === 'fs/observed') observed = listener
+    },
+  }
+  const tracker = installFileSystemTracking(fs, { warn() {} }, context)
+  assert.equal(tracker.observing, true)
+  await fs.writeText(target, 'generated', undefined, undefined, {
+    mode: 'workspace-write',
+    workspaceRoot: '/workspace',
+    sessionId: 'target',
+  })
+  observed(target, { kind: 'present', version: 'v1' }, {
+    agent: { session: { id: 'other' } },
+  })
+
+  const report = await executeWorkspaceFileCleanup('target', tracker, fs)
+  assert.equal(report.removedWorkspaceFiles, 0)
+  assert.equal(report.retainedSharedWorkspaceFiles, 1)
+  assert.equal(deletes, 0)
+})
