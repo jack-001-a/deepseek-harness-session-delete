@@ -926,6 +926,7 @@ class SessionDeleteService {
         persistence: ctx.sessionPersistence,
         agents: ctx.agents,
         tracker,
+        workspaceFileTracker: ctx.workspaceFileTracker,
         trashCount,
       })
     } catch (error) {
@@ -1387,8 +1388,9 @@ class SessionDeleteService {
   /**
    * Permanently remove a conversation even when the configured default is Trash.
    * Existing Trash entries are purged; live/stored sessions use the permanent
-   * artifact-removal path. File deletion remains fail-closed until the Host
-   * exposes a reference-aware file cleanup capability.
+   * artifact-removal path. Opt-in file cleanup uses the inspected local
+   * attachment provider and tracked Host FileSystem writes; shared or
+   * unverifiable items are retained.
    */
   async deletePermanently(sessionId, displayTitle, deleteFiles) {
     if (typeof sessionId !== 'string' || sessionId.length === 0) {
