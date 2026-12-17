@@ -35,6 +35,8 @@ import { basename, dirname, isAbsolute, join, relative, resolve, sep } from 'nod
 import {
   executeAttachmentCleanup,
   installFileUploadTracking,
+  installFileSystemTracking,
+  executeWorkspaceFileCleanup,
   prepareAttachmentCleanup,
   releaseAttachmentCleanupPlan,
 } from './attachment-cleanup.js'
@@ -803,6 +805,7 @@ function captureOwnerServices(ctx) {
     'sessionController',
     'fileUploads',
     'attachments',
+    'fs',
     'storageDomain',
     'agents',
   ]
@@ -825,6 +828,7 @@ function captureOwnerServices(ctx) {
   try { services.logger = ctx?.logger } catch { services.logger = undefined }
   services.agentHandleTracker = installAgentHandleTracking(services.agents, ctx)
   services.fileUploadTracker = installFileUploadTracking(services.fileUploads, services.logger)
+  services.workspaceFileTracker = installFileSystemTracking(services.fs, services.logger)
   for (const name of ['waterfall', 'parallel', 'emit']) {
     try {
       const method = ctx?.[name]
@@ -895,7 +899,8 @@ class SessionDeleteService {
     if (typeof attachments?.root !== 'string'
       || typeof attachments?.imageHostPath !== 'function'
       || typeof attachments?.fileHostPath !== 'function'
-      || tracker?.installed !== 3) {
+      || tracker?.installed !== 3
+      || ctx.workspaceFileTracker?.installed !== 6) {
       throw new SessionDeleteError(
         'session-delete/files-unsupported',
         'sessionDelete: this Host does not expose the complete local attachment cleanup capabilities; nothing was changed',
@@ -1602,13 +1607,25 @@ class SessionDeleteService {
       if (removal.purged === true && options.fileCleanupPlan !== undefined) {
         try {
           fileCleanup = await executeAttachmentCleanup(options.fileCleanupPlan, ctx.attachments)
-          if (fileCleanup.retainedUnsafe > 0) cleanupPartial = true
-          if (fileCleanup.retainedUnsafe > 0) {
-            ctx.logger?.warn(`sessionDelete: attachment cleanup for "${sessionId}" retained ${fileCleanup.retainedUnsafe} unverifiable item(s)`)
+          const workspaceCleanup = await executeWorkspaceFileCleanup(sessionId, ctx.workspaceFileTracker, ctx.fs)
+          Object.assign(fileCleanup, workspaceCleanup)
+          const retained = fileCleanup.retainedUnsafe + fileCleanup.retainedUnsafeWorkspaceFiles
+            + fileCleanup.retainedSharedWorkspaceFiles
+          if (retained > 0) cleanupPartial = true
+          if (retained > 0) {
+            ctx.logger?.warn(`sessionDelete: file cleanup for "${sessionId}" retained ${retained} shared or unverifiable item(s)`)
           }
         } catch (error) {
           cleanupPartial = true
-          fileCleanup = { removedImages: 0, removedFiles: 0, retainedShared: 0, retainedUnsafe: options.fileCleanupPlan.targetRefs?.length ?? 0 }
+          fileCleanup = {
+            removedImages: 0,
+            removedFiles: 0,
+            retainedShared: 0,
+            retainedUnsafe: options.fileCleanupPlan.targetRefs?.length ?? 0,
+            removedWorkspaceFiles: 0,
+            retainedSharedWorkspaceFiles: 0,
+            retainedUnsafeWorkspaceFiles: ctx.workspaceFileTracker?.filesFor?.(sessionId)?.length ?? 0,
+          }
           ctx.logger?.warn(`sessionDelete: conversation "${sessionId}" was deleted, but attachment cleanup failed safely: ${String(error)}`)
         }
       }
@@ -2820,6 +2837,7 @@ class SessionDeleteService {
         && typeof this[OWNER_SERVICES].attachments?.imageHostPath === 'function'
         && typeof this[OWNER_SERVICES].attachments?.fileHostPath === 'function'
         && this[OWNER_SERVICES].fileUploadTracker?.installed === 3
+        && this[OWNER_SERVICES].workspaceFileTracker?.installed === 6
         && typeof persistence?.open === 'function'
         && typeof persistence?.flush === 'function'
         && typeof persistence?.list === 'function',
