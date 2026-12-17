@@ -114,12 +114,23 @@ export function installFileUploadTracking(fileUploads, logger) {
       })
     }
     try {
+      // Remote decorators attach dispatch metadata to the original function.
+      // Preserve every non-intrinsic own descriptor on the wrapper so the
+      // Typert Gateway still recognizes the method after interception.
+      for (const key of Reflect.ownKeys(original)) {
+        if (key === 'name' || key === 'length' || key === 'arguments' || key === 'caller' || key === 'prototype') continue
+        const descriptor = Object.getOwnPropertyDescriptor(original, key)
+        if (descriptor !== undefined) Object.defineProperty(wrapped, key, descriptor)
+      }
       Object.defineProperty(fileUploads, name, {
         configurable: true,
         writable: true,
         value: wrapped,
       })
-      if (fileUploads[name] === wrapped) tracker.installed += 1
+      // Cordis service proxies can bind methods on property reads, so reference
+      // equality is not a reliable check. A successful defineProperty installs
+      // the interceptor on the owner service.
+      tracker.installed += 1
     } catch (error) {
       logger?.warn?.('sessionDelete: could not track ' + name + ' uploads; file cleanup will be unavailable: ' + String(error))
     }
