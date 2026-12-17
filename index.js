@@ -787,6 +787,7 @@ function installAgentHandleTracking(agents, fallbackContext) {
   if (wrappedCount === 0) fallbackContext?.logger?.warn('sessionDelete: no public Agent creation methods could be wrapped; live Agent deletion will fail closed')
   return tracker
 }
+
 function captureOwnerServices(ctx) {
   const services = Object.create(null)
   const names = [
@@ -1393,6 +1394,14 @@ class SessionDeleteService {
     try {
       // 1. Resolve the target: a live session, otherwise a stored one.
       const live = ctx.sessions.get(sessionId)
+      const registeredAgent = optionalService(ctx, 'agents')?.get?.(sessionId)
+      if (registeredAgent !== undefined && live === undefined) {
+        throw new SessionDeleteError(
+          'session-delete/live-owner-unavailable',
+          `sessionDelete: Agent "${sessionId}" is still registered without its Session; nothing was removed`,
+          { sessionId, reason: 'agent-without-session' },
+        )
+      }
       let header = live?.header
       let stored = false
       if (!header) {

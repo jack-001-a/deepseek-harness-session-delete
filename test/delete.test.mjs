@@ -38,7 +38,8 @@ function harness(options = {}) {
   const extra = options.services ?? {}
   const sessions = {
     get: (id) => id === options.live?.id && sessions.store.has(id) ? options.live : undefined,
-    store: new Map(),    flush: async () => {
+    store: new Map(),
+    flush: async () => {
       calls.flushed.push(SESSION_ID)
     },
     detachEntered: (entry) => {
@@ -999,8 +1000,21 @@ test('live Agent without a captured owner handle fails closed before moving its 
   assert.deepEqual(h.calls.detached, [])
 })
 
-test('stored deletion holds the Host write lease until its artifact has moved to trash', async () => {
+test('live Session without an Agent flushes and detaches its exact Store entry', async () => {
   const store = await makeStore()
+  const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: store.dir } }
+  const h = harness({ ...storedTarget(store), live })
+
+  const outcome = await h.service.delete(SESSION_ID)
+
+  assert.equal(outcome.wasLive, true)
+  assert.deepEqual(h.calls.flushed, [SESSION_ID])
+  assert.deepEqual(h.calls.detached, [SESSION_ID])
+  assert.equal(h.ctx.sessions.get(SESSION_ID), undefined)
+  await assert.rejects(stat(store.log), (error) => error.code === 'ENOENT')
+})
+
+test('stored deletion holds the Host write lease until its artifact has moved to trash', async () => {  const store = await makeStore()
   await writeFile(join(store.dir, 'session.lock'), '')
   let opened = false
   let closed = false
