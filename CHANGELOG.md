@@ -6,6 +6,11 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Security
+
+- Pin both CodeQL workflow steps to the same immutable 4.39.7 commit, including the upstream token-exposure security fix.
+- Group CodeQL Action Dependabot updates so initialization and analysis cannot drift to different releases.
+
 ### Changed
 
 - Prefer the public Harness 0.3 SessionPersistence snapshot location and provider config root; retain guarded 0.2 locator/root compatibility.
