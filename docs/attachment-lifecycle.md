@@ -58,7 +58,7 @@ A workspace file is eligible only when:
 
 - it was created (not merely updated) by the Session being deleted;
 - it remains inside a recorded writable root;
-- no other tracked Session has subsequently written it; and
+- no other tracked Session has subsequently written or read it; and
 - the current provider version still matches the last tracked version.
 
 Deletion uses the Host FileSystem `deleteFile` API with the recorded version
@@ -72,7 +72,8 @@ sweeper:
 
 - Files created through shell processes, external plugins, other filesystem
   APIs, or before this plugin started tracking are not attributed to a Session
-  and are retained.
+  and are retained. Reads performed outside the Host's `fs/observed` event are
+  likewise not attributed.
 - Workspace-file ownership records are process-local; they do not reconstruct
   historical creators after a Host restart.
 - Shared attachment content and workspace files are retained. Files whose
