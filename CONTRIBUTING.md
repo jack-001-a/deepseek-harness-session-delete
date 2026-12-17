@@ -23,8 +23,10 @@ For a local coverage summary, run:
     npm run test:coverage
 
 This uses Node's built-in V8 coverage instrumentation and does not install a
-coverage package or change the runtime dependency graph. CI runs this command
-across the supported Node.js and operating-system matrix. Treat the report as a
+coverage package or change the runtime dependency graph. CI reports coverage
+across the supported Node.js and operating-system matrix. Windows on Node.js 26
+runs the same full test suite without coverage instrumentation because the
+upstream reporter currently fails on an empty temporary coverage file there. Treat the report as a
 trend and gap-finding aid: coverage percentages alone do not establish that
 filesystem safety, crash recovery or concurrency behavior is correct. Keep
 regression tests focused on observable invariants and failure paths.
