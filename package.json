@@ -57,6 +57,7 @@
     "./icon": "./icon.svg"
   },
   "files": [
+    "attachment-cleanup.js",
     "index.js",
     "client.js",
     "cordis.patch.yml",
