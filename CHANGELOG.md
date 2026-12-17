@@ -20,6 +20,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Add an opt-in, permanent-only cleanup path for verified local-provider image/file attachments and Session-created Harness workspace files; keep shared or unverifiable data and expose cleanup counts in the result/audit trail.
+
 - Add a dependency-free `npm run test:coverage` command using Node's built-in coverage instrumentation, and run coverage reporting in the supported CI matrix (Windows/Node.js 26 uses the uninstrumented test command due to an upstream empty-coverage-file failure).
 
 
