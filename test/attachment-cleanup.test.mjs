@@ -309,3 +309,99 @@ test('does not claim an existing user workspace file from an update-only write',
   const report = await executeWorkspaceFileCleanup('target', tracker, fileSystem)
   assert.equal(report.removedWorkspaceFiles, 0)
 })
+
+
+test('retains an attachment uploaded by another Session even before its event is appended', async (t) => {
+  const image = reference('image', 'staged-shared-image')
+  const fixture = await makeFixture(t, [{ kind: 'image', ...image }])
+  const tracker = {
+    pendingFor: () => 0,
+    refsFor: id => id === 'other' ? [{ kind: 'image', ...image }] : [],
+  }
+  const plan = await prepareAttachmentCleanup({
+    sessionId: 'target',
+    session: fixture.session,
+    persistence: fixture.persistence,
+    agents: { get: () => undefined },
+    tracker,
+  })
+  try {
+    assert.equal(plan.otherRefs.length, 1)
+    const report = await executeAttachmentCleanup(plan, fixture.attachments)
+    assert.equal(report.removedImages, 0)
+    assert.equal(report.retainedShared, 1)
+    assert.equal((await stat(fixture.attachments.imageHostPath(image))).isFile(), true)
+  } finally {
+    await releaseAttachmentCleanupPlan(plan)
+  }
+})
+
+test('refuses file cleanup while another Session has a staged upload in progress', async (t) => {
+  const image = reference('image', 'pending-other-upload')
+  const fixture = await makeFixture(t, [{ kind: 'image', ...image }])
+  const tracker = {
+    pendingFor: id => id === 'other' ? 1 : 0,
+    refsFor: () => [],
+  }
+  await assert.rejects(
+    prepareAttachmentCleanup({
+      sessionId: 'target',
+      session: fixture.session,
+      persistence: fixture.persistence,
+      agents: { get: () => undefined },
+      tracker,
+    }),
+    /Another chat has a file upload in progress/,
+  )
+  assert.equal((await stat(fixture.attachments.imageHostPath(image))).isFile(), true)
+})
+
+test('does not claim an existing user destination when moving an untracked file', async () => {
+  const source = { targetKey: 'untracked-source', displayPath: '/workspace/user-source.txt' }
+  const destination = { targetKey: 'user-destination', displayPath: '/workspace/user-destination.txt' }
+  const fs = {
+    async resolve(path) { return { targetKey: 'root:' + path, displayPath: path } },
+    contains(root, child) { return child.displayPath.startsWith(root.displayPath + '/') },
+    async writeText() { return { operation: 'create', version: 'v1', before: null, after: 'data' } },
+    async writeBytes() { return { operation: 'create', version: 'v1' } },
+    async editText() { return { version: 'v2' } },
+    async patchText() { return { version: 'v2' } },
+    async deleteFile() { return { before: null } },
+    async moveFile() { return { destination: { operation: 'update', version: 'v2' }, sourceDeleted: true } },
+  }
+  const tracker = installFileSystemTracking(fs, { warn() {} })
+  await fs.moveFile(source, destination, {}, undefined, {
+    mode: 'workspace-write',
+    workspaceRoot: '/workspace',
+    sessionId: 'target',
+  })
+  assert.equal(tracker.filesFor('target').length, 0)
+})
+
+test('moving a tracked file into an existing user destination does not claim the destination', async () => {
+  const source = { targetKey: 'tracked-source', displayPath: '/workspace/generated.txt' }
+  const destination = { targetKey: 'existing-user-file', displayPath: '/workspace/notes.txt' }
+  const fs = {
+    async resolve(path) { return { targetKey: 'root:' + path, displayPath: path } },
+    contains(root, child) { return child.displayPath.startsWith(root.displayPath + '/') },
+    async writeText() { return { operation: 'create', version: 'v1', before: null, after: 'generated' } },
+    async writeBytes() { return { operation: 'create', version: 'v1' } },
+    async editText() { return { version: 'v2' } },
+    async patchText() { return { version: 'v2' } },
+    async deleteFile() { return { before: null } },
+    async moveFile() { return { destination: { operation: 'update', version: 'v2' }, sourceDeleted: true } },
+  }
+  const tracker = installFileSystemTracking(fs, { warn() {} })
+  await fs.writeText(source, 'generated', undefined, undefined, {
+    mode: 'workspace-write',
+    workspaceRoot: '/workspace',
+    sessionId: 'target',
+  })
+  assert.equal(tracker.filesFor('target').length, 1)
+  await fs.moveFile(source, destination, {}, undefined, {
+    mode: 'workspace-write',
+    workspaceRoot: '/workspace',
+    sessionId: 'target',
+  })
+  assert.equal(tracker.filesFor('target').length, 0)
+})
