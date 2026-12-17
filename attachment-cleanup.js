@@ -228,29 +228,30 @@ export function installFileSystemTracking(fileSystem, logger) {
     async recordMove(source, destination, policy, outcome) {
       const sourceKey = source?.targetKey
       const destinationKey = destination?.targetKey
-      const previous = typeof sourceKey === 'string' ? this.records.get(sourceKey) : undefined
-      // A move is not a create. Never claim a user-owned source merely because
-      // the destination operation created a new directory entry.
-      if (previous === undefined) return
       if (typeof destinationKey !== 'string' || typeof destination?.displayPath !== 'string'
         || typeof outcome?.destination?.version !== 'string') return
-
-      const effectivePolicy = policy ?? previous.policy
+      const sourceRecord = typeof sourceKey === 'string' ? this.records.get(sourceKey) : undefined
+      const destinationRecord = this.records.get(destinationKey)
+      const effectivePolicy = policy ?? sourceRecord?.policy ?? destinationRecord?.policy
       const sessionId = effectivePolicy?.sessionId
-      // If the destination already existed, a move may have replaced a
-      // user-owned file. Never transfer creator ownership into it. Only merge
-      // a writer into an already-tracked destination, then retire the source.
+
+      // Replacing an existing destination is a write to that destination, not
+      // creation of a chat-owned file. Preserve any existing ownership record
+      // and mark the writing Session as another owner; never import ownership
+      // from an untracked source into a pre-existing user file.
       if (outcome.destination.operation !== 'create') {
-        const destinationRecord = this.records.get(destinationKey)
-        if (destinationRecord !== undefined && typeof sessionId === 'string' && sessionId.length > 0) {
-          destinationRecord.owners.add(sessionId)
-          destinationRecord.version = outcome.destination.version
-          destinationRecord.target = destination
-          destinationRecord.path = destination.displayPath
+        if (destinationRecord !== undefined) {
+          await this.recordWrite(destination, effectivePolicy, outcome.destination, false)
         }
-        if (outcome.sourceDeleted === true) this.records.delete(sourceKey)
+        if (sourceRecord !== undefined && outcome.sourceDeleted === true) {
+          this.records.delete(sourceKey)
+        }
         return
       }
+
+      // A move from an untracked source is not proof that the destination was
+      // created by this chat; it may be moving arbitrary user-owned content.
+      if (sourceRecord === undefined) return
       const roots = [
         effectivePolicy?.workspaceRoot,
         ...(Array.isArray(effectivePolicy?.additionalWritableRoots) ? effectivePolicy.additionalWritableRoots : []),
@@ -271,7 +272,7 @@ export function installFileSystemTracking(fileSystem, logger) {
         if (outcome.sourceDeleted === true) this.records.delete(sourceKey)
         return
       }
-      const owners = new Set(previous.owners)
+      const owners = new Set(sourceRecord.owners)
       if (typeof sessionId === 'string' && sessionId.length > 0) owners.add(sessionId)
       const movedPolicy = {
         mode: effectivePolicy.mode,
@@ -282,7 +283,7 @@ export function installFileSystemTracking(fileSystem, logger) {
         ...(typeof sessionId === 'string' && sessionId.length > 0 ? { sessionId } : {}),
       }
       const moved = {
-        ...previous,
+        ...sourceRecord,
         key: destinationKey,
         target: destination,
         path: destination.displayPath,
