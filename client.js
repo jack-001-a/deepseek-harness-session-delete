@@ -96,7 +96,7 @@ window.__ModuleLoader__.load({
       'dialog.description.permanent':
         'This will permanently delete “{title}”. This action cannot be undone.',
       'dialog.description.permanentWithFiles':
-        'This will permanently delete “{title}” and its chat-only uploaded/generated attachments. Files shared with other chats will be kept.',
+        'This will permanently delete “{title}”, its chat-only uploaded/generated attachments, and files created by this chat through Harness file tools. Files shared with other chats will be kept.',
       'dialog.description.unsupported':
         'This Harness version cannot verify a safe deletion path for this chat. Nothing has been changed.',
       'dialog.description.describeFailed':
@@ -120,8 +120,8 @@ window.__ModuleLoader__.load({
       'dialog.unsupported':
         'This build cannot locate the files of this conversation, so it cannot be deleted from here.',
       'dialog.trashNotice': 'It stays in the Trash for {days} days.',
-      'dialog.filesRetained': 'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete them.',
-      'dialog.filesCleanup': 'Also delete files uploaded or generated as attachments in this chat (shared files are kept)',
+      'dialog.filesRetained': 'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete attachments or workspace files.',
+      'dialog.filesCleanup': 'Also delete files uploaded or generated in this chat, including files created with Harness file tools (shared files are kept)',
       'dialog.filesCleanupSummary': 'Removed {removed} chat-only attachment(s); kept {shared} shared and {unsafe} unverifiable item(s).',
       'dialog.filesUnsupported': 'Safe file cleanup is unavailable on this Host. No files were removed.',
       'trash.open': 'Open Trash',
@@ -204,7 +204,7 @@ window.__ModuleLoader__.load({
       'dialog.description': '这将永久删除“{title}”。此操作无法撤销。',
       'dialog.description.trash': '这将把“{title}”移入回收站，你可以在 {days} 天内恢复。',
       'dialog.description.permanent': '这将永久删除“{title}”。此操作无法撤销。',
-      'dialog.description.permanentWithFiles': '这将永久删除“{title}”及此聊天独占的上传/生成附件。其他聊天共享的文件会保留。',
+      'dialog.description.permanentWithFiles': '这将永久删除“{title}”、此聊天独占的上传/生成附件，以及通过 Harness 文件工具创建的文件。其他聊天共享的文件会保留。',
       'dialog.description.unsupported': '当前 Harness 版本无法确认此聊天的安全删除路径，本次未进行任何更改。',
       'dialog.description.describeFailed': '宿主未能确认此聊天是否可以安全删除。请重新连接后重试，本次未进行任何更改。',
       'dialog.confirm': '删除聊天',
@@ -224,8 +224,8 @@ window.__ModuleLoader__.load({
       'dialog.children': '由该对话分叉出的 {count} 个会话会保留，并仍指向一个已删除的父对话。',
       'dialog.unsupported': '当前版本无法定位该对话的文件，因此无法在此删除它。',
       'dialog.trashNotice': '它会在回收站中保留 {days} 天。',
-      'dialog.filesRetained': '上传或生成的附件会保留。当前宿主无法安全确认这些文件的会话归属。',
-      'dialog.filesCleanup': '同时删除此聊天上传或生成的附件文件（其他聊天共享的文件会保留）',
+      'dialog.filesRetained': '上传、生成的附件和工作区文件会保留。当前宿主无法安全确认这些文件的会话归属。',
+      'dialog.filesCleanup': '同时删除此聊天上传或生成的文件，包括通过 Harness 文件工具创建的文件（共享文件会保留）',
       'dialog.filesCleanupSummary': '已删除 {removed} 个聊天专属附件；保留 {shared} 个共享附件和 {unsafe} 个无法验证的项目。',
       'dialog.filesUnsupported': '当前宿主不支持安全文件清理；没有删除任何文件。',
       'trash.open': '打开回收站',
@@ -1471,6 +1471,7 @@ window.__ModuleLoader__.load({
         loading ? undefined : descriptionId,
         error !== undefined ? errorId : undefined,
         !canDeleteFiles && !loading && !unsupported && outcome === undefined ? filesWarningId : undefined,
+        requiresPermanentForFiles && !loading && !unsupported && outcome === undefined ? filesWarningId : undefined,
         outcome !== undefined ? childrenId : undefined,
       ]
         .filter(Boolean)
@@ -1685,14 +1686,15 @@ window.__ModuleLoader__.load({
         if (outcome.fileCleanup !== undefined) {
           const cleanup = outcome.fileCleanup
           const removed = (Number(cleanup.removedFiles) || 0) + (Number(cleanup.removedImages) || 0)
+            + (Number(cleanup.removedWorkspaceFiles) || 0)
           body.push(h('div', {
             role: 'note',
             className: 'dshSessionDelete_note',
             key: 'fileCleanupResult',
           }, t('dialog.filesCleanupSummary', {
             removed,
-            shared: Number(cleanup.retainedShared) || 0,
-            unsafe: Number(cleanup.retainedUnsafe) || 0,
+            shared: (Number(cleanup.retainedShared) || 0) + (Number(cleanup.retainedSharedWorkspaceFiles) || 0),
+            unsafe: (Number(cleanup.retainedUnsafe) || 0) + (Number(cleanup.retainedUnsafeWorkspaceFiles) || 0),
           })))
         }
         // The outcome line and the follow-up line would otherwise repeat each
