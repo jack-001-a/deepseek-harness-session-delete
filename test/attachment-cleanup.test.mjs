@@ -168,7 +168,7 @@ test('removes only the target file alias and retains shared canonical bytes', as
     assert.equal(report.retainedShared, 1)
     assert.equal(report.retainedUnsafe, 0)
     await assert.rejects(lstat(fixture.attachments.fileHostPath(target)), error => error.code === 'ENOENT')
-    assert.equal(await readFile(fixture.attachments.fileHostPath(other), 'utf8'), 'fake-file')
+    assert.equal(await readFile(fixture.attachments.fileHostPath(other), 'utf8'), 'same-bytes')
   } finally {
     await releaseAttachmentCleanupPlan(plan)
   }
