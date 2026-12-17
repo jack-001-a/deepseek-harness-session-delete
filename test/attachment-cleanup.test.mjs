@@ -25,11 +25,13 @@ function reference(kind, data, name = 'report.txt') {
         bytes: bytes.byteLength,
         width: 2,
         height: 2,
+        __testPayload: data,
       }
     : {
         attachmentId: 'sha256:' + digest,
         name,
         bytes: bytes.byteLength,
+        __testPayload: data,
       }
 }
 
@@ -76,7 +78,7 @@ async function makeFixture(t, targetRefs, otherRefs = []) {
   t.after(() => rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   for (const ref of [...targetRefs, ...otherRefs]) {
     const digest = ref.attachmentId.slice(7)
-    await writeFile(join(base, 'payload-' + digest), ref.kind === 'image' ? Buffer.from('fake-image') : Buffer.from('fake-file'))
+    await writeFile(join(base, 'payload-' + digest), Buffer.from(ref.__testPayload))
   }
   const attachmentRefs = [...new Map([...targetRefs, ...otherRefs].map(ref => [ref.attachmentId + ':' + (ref.name ?? ''), ref])).values()]
   const attachments = await createLocalProvider(base, attachmentRefs)
