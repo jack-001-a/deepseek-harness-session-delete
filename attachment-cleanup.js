@@ -14,11 +14,22 @@ const READ_BATCH = 512
 
 /** Compare canonical paths using the host filesystem's case semantics. */
 function samePath(left, right) {
-  const a = resolve(left)
-  const b = resolve(right)
-  return process.platform === 'win32'
-    ? a.toLocaleLowerCase('en-US') === b.toLocaleLowerCase('en-US')
-    : a === b
+  const normalize = (value) => {
+    let path = resolve(value)
+    if (process.platform === 'win32') {
+      // fs.realpath.native may return the Win32 extended-length namespace
+      // (\\\\?\\C:\\...) while the input came from resolve() as C:\\....
+      // They identify the same path; strip only that syntactic prefix, preserve
+      // UNC semantics, normalize separators, and fold case for comparison.
+      path = path.replace(/^\\\\\\?\\UNC\\/iu, '\\\\')
+        .replace(/^\\\\\\?\\/u, '')
+        .replace(/\\/gu, '\\\\')
+        .replace(/\\\\+$/u, '')
+        .toLocaleLowerCase('en-US')
+    }
+    return path
+  }
+  return normalize(left) === normalize(right)
 }
 
 export class AttachmentCleanupError extends Error {
