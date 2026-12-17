@@ -6,9 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
-### Added
+### Security
 
-- Add a dependency-free `npm run test:coverage` command using Node's built-in coverage instrumentation, and run the coverage-reporting test suite in the cross-platform CI matrix.
+- Pin both CodeQL workflow steps to the same immutable 4.39.7 commit, including the upstream token-exposure security fix.
+- Group CodeQL Action Dependabot updates so initialization and analysis cannot drift to different releases.
 
 ### Changed
 
@@ -17,6 +18,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 - Expand the declared Harness range through 0.3.0-rc.2 (with 0.2.2-rc.4 as the minimum because it ships the structured context-menu package) and include that client package in the browser injection list.
 
 ### Added
+
+- Add a dependency-free `npm run test:coverage` command using Node's built-in coverage instrumentation, and run coverage reporting in the supported CI matrix (Windows/Node.js 26 uses the uninstrumented test command due to an upstream empty-coverage-file failure).
+
 
 - Add unit coverage for 0.3 `stat().location` and `config.root` without a legacy locator.
 - Add a pinned 0.3.0-rc.2 two-process persistence and real Web/Chromium UI lane to CI.
