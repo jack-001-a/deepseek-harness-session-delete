@@ -35,36 +35,61 @@ confirmation dialog can be closed without losing access to recoverable items.
 
 ## File and attachment handling
 
-Deleting a conversation does **not** delete uploaded attachments or files created
-in the workspace. The dialog says so before the user confirms. This is
-intentional: Harness attachments are immutable, content-addressed objects and
-may be referenced by more than one conversation, including resumed or forked
-sessions. Removing an object because one conversation was deleted could break
-another conversation.
+Deleting a conversation normally moves only its Session record to Trash. The
+optional **Also delete files uploaded or generated in this chat** checkbox is
+available when the Host exposes the inspected local attachment provider,
+Session write handles, upload methods, and workspace FileSystem methods. It
+starts unchecked. Selecting it changes the confirmation to **Delete chat and
+files** and disables **Move to Trash**: file cleanup is irreversible.
 
-When the Host does not expose a reference-aware cleanup capability, the
-confirmation dialog displays a retention note instead of a non-functional
-checkbox. Deleting the conversation proceeds normally and leaves attachments
-and workspace files untouched. Only a Host that explicitly advertises safe
-cleanup may show an opt-in checkbox, and that option starts unchecked. This
-plugin never scans directories or infers attachment ownership to decide what
-to unlink.
+When selected, the Host performs a reference-aware cleanup before reporting
+success:
 
-The plugin recognizes an optional Host callback,
-`fileUploads.onSessionPermanentlyPurged(sessionId)`, which is invoked only
-after a Session artifact has been irreversibly removed (permanent mode,
-explicit Trash purge, or retention sweep). Moving an artifact to Trash and
-restoring it do not release attachment owners. A callback failure is logged
-as a safe retained-reference leak and does not turn a completed artifact
-deletion into a false failure. The upstream Host releases inspected for this
-compatibility update do not supply a matching provider-owned owner-release
-ledger, so the callback remains a no-op unless an integrating provider
-explicitly implements it. Neither repository enables physical attachment
-garbage collection.
-See [Attachment lifecycle](docs/attachment-lifecycle.md), the [reference-aware
-GC RFC](docs/attachment-gc-rfc.md), the [Host Attachment Reference API
-Proposal](docs/host-attachment-reference-api-proposal.md), and the [executable
-attachment reference contract](docs/attachment-reference-conformance.md).
+- It reads attachment references from the target Session's stored events and
+  captures completed upload receipts through the Host's public
+  `fileUploads.upload`, `uploadStream`, and `uploadImageStream` methods.
+  It refuses while an upload for that Session is still pending.
+- It flushes the Session store, inventories stored Sessions, and holds write
+  handles for other cold Sessions while checking their references. A live
+  Agent in another Session, an unverified Session inventory, or any remaining
+  Trash entry blocks cleanup rather than risking a shared reference.
+- For the shipped local attachment provider, it verifies the provider path,
+  regular-file identity, content digest, byte count, and generic-file
+  hard-link inventory before unlinking. Attachments referenced by another
+  retained Session are kept; for generic files, only the target's exclusive
+  display-name alias is removed. The canonical bytes are removed only when
+  no other Session reference or unexplained hard link remains.
+- It tracks files created through Harness `ctx.fs` writes when the execution
+  policy supplies a Session ID and writable root. Only files first created by
+  that Session, not subsequently written by another tracked Session, and still
+  at the recorded file version are eligible. Existing files first observed
+  through an update are never claimed as chat-created.
+
+The feature deliberately does **not** delete arbitrary paths from a workspace.
+Files created outside the tracked Harness FileSystem tools (for example by a
+shell process, an external plugin, or before this plugin began tracking), files
+whose ownership cannot be proven, and shared attachments remain in place.
+Workspace-file ownership tracking is process-local; files created before the
+current Host process started are not retrospectively claimed. The UI reports
+how many chat-only files were removed and how many shared or unverifiable
+items were retained.
+
+File deletion is not compatible with recoverable Trash: selecting the checkbox
+requires permanent deletion of the conversation too. If cleanup preflight
+cannot obtain a complete inventory, it refuses before deleting the Session
+and restores a previously trashed conversation to Trash where possible.
+The Host's current APIs do not expose a global lifecycle barrier covering
+new Session creation in every external Harness process; run all writers for a
+shared store with this plugin loaded and avoid creating/forking Sessions during
+the deletion. Unknown or changing state is handled conservatively.
+
+The optional `fileUploads.onSessionPermanentlyPurged(sessionId)` callback is
+still invoked after irreversible Session removal when a Host implements it.
+It releases Host-side owner records; it is separate from the physical cleanup
+described above. See [Attachment lifecycle](docs/attachment-lifecycle.md),
+the [reference-aware GC RFC](docs/attachment-gc-rfc.md), the [Host Attachment
+Reference API Proposal](docs/host-attachment-reference-api-proposal.md), and
+the [executable attachment reference contract](docs/attachment-reference-conformance.md).
 
 ## Trash and restore
 
