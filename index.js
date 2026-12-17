@@ -1700,6 +1700,7 @@ class SessionDeleteService {
         children: childrenCount,
         mode,
         partial: cleanupPartial,
+        ...(fileCleanup === undefined ? {} : { fileCleanup }),
       })
 
       return {
