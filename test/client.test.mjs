@@ -1499,7 +1499,7 @@ test('trash mode offers a reversible action and names the retention window', asy
   const dialog = dialogElement(form)
   assert.match(dialog.props.title, /Trash/)
   assert.match(text(dialog.props.description), /7 days/)
-  assert.match(text(findByType(form, 'label')), /Also remove files the Host verifies are no longer used/i)
+  assert.match(text(findByType(form, 'label')), /Also delete files uploaded or generated in this chat/i)
   const [cancel, confirm, deleteChat] = footerButtons(form)
   assert.equal(text(cancel), 'Cancel')
   assert.equal(text(confirm), 'Move to Trash')
@@ -1560,7 +1560,7 @@ test('deletion keeps chat files and does not require an unsupported cleanup togg
   assert.equal(retentionNote.props.className, 'dshSessionDelete_fileWarning')
   assert.equal(
     dictionaries[NS].en['dialog.filesRetained'],
-    'Uploaded attachments and workspace files will be kept. Safe cleanup is not available in this Host.',
+    'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete attachments or workspace files.',
   )
 
   footerButtons(form)[1].props.onClick()
@@ -1583,7 +1583,7 @@ test('permanent mode matches the one-step reference confirmation card', async ()
   assert.ok(retentionNote, 'the file-retention explanation must be visible')
   assert.equal(
     dictionaries[NS].en['dialog.filesRetained'],
-    'Uploaded attachments and workspace files will be kept. Safe cleanup is not available in this Host.',
+    'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete attachments or workspace files.',
   )
   const [cancel, confirm] = footerButtons(form)
   assert.equal(text(cancel), 'Cancel')
@@ -1608,7 +1608,7 @@ test('safe file cleanup is localized and opt-in when the Host advertises support
   const checkbox = findByType(form, 'input')
   assert.equal(checkbox.props.type, 'checkbox')
   assert.equal(checkbox.props.checked, false, 'file cleanup must be opt-in')
-  assert.match(text(findByType(form, 'label')), /同时清理宿主确认已无引用的文件/)
+  assert.match(text(findByType(form, 'label')), /同时删除此聊天上传或生成的文件/)
   checkbox.props.onChange({ target: { checked: true } })
   await settle()
   assert.equal(findByType(form, 'input').props.checked, true)
