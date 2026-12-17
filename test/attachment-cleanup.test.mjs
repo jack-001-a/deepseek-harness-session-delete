@@ -1,0 +1,215 @@
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { createHash } from 'node:crypto'
+import { link, lstat, mkdir, mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
+import { tmpdir } from 'node:os'
+
+import {
+  collectAttachmentReferences,
+  executeAttachmentCleanup,
+  installFileUploadTracking,
+  prepareAttachmentCleanup,
+  releaseAttachmentCleanupPlan,
+} from '../attachment-cleanup.js'
+
+function reference(kind, data, name = 'report.txt') {
+  const bytes = Buffer.from(data)
+  const digest = createHash('sha256').update(bytes).digest('hex')
+  return kind === 'image'
+    ? {
+        attachmentId: 'sha256:' + digest,
+        mediaType: 'image/png',
+        bytes: bytes.byteLength,
+        width: 2,
+        height: 2,
+      }
+    : {
+        attachmentId: 'sha256:' + digest,
+        name,
+        bytes: bytes.byteLength,
+      }
+}
+
+async function createLocalProvider(base, refs) {
+  const root = join(base, 'attachments', 'v1')
+  const imagePaths = new Map()
+  const filePaths = new Map()
+  for (const ref of refs) {
+    const digest = ref.attachmentId.slice(7)
+    const data = Buffer.from(await readFile(join(base, 'payload-' + digest)))
+    if ('mediaType' in ref) {
+      const path = join(root, 'objects', digest.slice(0, 2), digest)
+      await mkdir(join(root, 'objects', digest.slice(0, 2)), { recursive: true })
+      await writeFile(path, data)
+      imagePaths.set(ref.attachmentId, path)
+    } else {
+      const objectPath = join(root, 'file-objects', digest.slice(0, 2), digest)
+      const aliasDir = join(root, 'files', digest.slice(0, 2), digest)
+      await mkdir(join(root, 'file-objects', digest.slice(0, 2)), { recursive: true })
+      await mkdir(aliasDir, { recursive: true })
+      try { await stat(objectPath) } catch { await writeFile(objectPath, data) }
+      const aliasPath = join(aliasDir, ref.name)
+      await link(objectPath, aliasPath)
+      filePaths.set(ref.attachmentId + ':' + ref.name, aliasPath)
+    }
+  }
+  return {
+    root,
+    imageHostPath(ref) {
+      const path = imagePaths.get(ref.attachmentId)
+      if (path === undefined) throw new Error('unknown image reference')
+      return path
+    },
+    fileHostPath(ref) {
+      const path = filePaths.get(ref.attachmentId + ':' + ref.name)
+      if (path === undefined) throw new Error('unknown file reference')
+      return path
+    },
+  }
+}
+
+async function makeFixture(t, targetRefs, otherRefs = []) {
+  const base = await mkdtemp(join(tmpdir(), 'dsh-attachment-cleanup-'))
+  t.after(() => rm(base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+  for (const ref of [...targetRefs, ...otherRefs]) {
+    const digest = ref.attachmentId.slice(7)
+    await writeFile(join(base, 'payload-' + digest), ref.kind === 'image' ? Buffer.from('fake-image') : Buffer.from('fake-file'))
+  }
+  const attachmentRefs = [...new Map([...targetRefs, ...otherRefs].map(ref => [ref.attachmentId + ':' + (ref.name ?? ''), ref])).values()]
+  const attachments = await createLocalProvider(base, attachmentRefs)
+  const targetEvents = [{ type: 'user/message', data: { content: targetRefs.map(ref => ({ type: ref.kind, attachment: ref })) } }]
+  const otherEvents = [{ type: 'user/message', data: { content: otherRefs.map(ref => ({ type: ref.kind, attachment: ref })) } }]
+  const session = {
+    id: 'target',
+    async readEvents(from = 0, to = Number.MAX_SAFE_INTEGER) {
+      return targetEvents.slice(from, to)
+    },
+  }
+  const persistence = {
+    async flush() {},
+    async list() {
+      return [{ header: { id: 'target' } }, { header: { id: 'other' } }]
+    },
+    async open(id, access) {
+      assert.equal(id, 'other')
+      assert.equal(access, 'write')
+      let closed = false
+      return {
+        async read(offset = 0, length = Number.MAX_SAFE_INTEGER) {
+          assert.equal(closed, false)
+          return { events: otherEvents.slice(offset, offset + length) }
+        },
+        async close() { closed = true },
+        get closed() { return closed },
+      }
+    },
+  }
+  return { base, attachments, session, persistence }
+}
+
+test('collects image and file attachment references from nested session events', () => {
+  const image = reference('image', 'image-bytes')
+  const file = reference('file', 'file-bytes', 'output.txt')
+  const refs = collectAttachmentReferences([{ data: { content: [{ attachment: image }, { attachment: file }] } }])
+  assert.deepEqual(refs.map(ref => ref.kind).sort(), ['file', 'image'])
+  assert.equal(refs[0].attachmentId.startsWith('sha256:'), true)
+})
+
+test('physically deletes an unshared uploaded file and image after verifying their content', async (t) => {
+  const image = reference('image', 'image-payload')
+  const file = reference('file', 'file-payload', 'output.txt')
+  const fixture = await makeFixture(t, [
+    { kind: 'image', ...image },
+    { kind: 'file', ...file },
+  ])
+  const plan = await prepareAttachmentCleanup({
+    sessionId: 'target',
+    session: fixture.session,
+    persistence: fixture.persistence,
+    agents: { get: () => undefined },
+  })
+  try {
+    const report = await executeAttachmentCleanup(plan, fixture.attachments)
+    assert.deepEqual(report, {
+      removedImages: 1,
+      removedFiles: 1,
+      retainedShared: 0,
+      retainedUnsafe: 0,
+    })
+    await assert.rejects(lstat(fixture.attachments.imageHostPath(image)), error => error.code === 'ENOENT')
+    await assert.rejects(lstat(fixture.attachments.fileHostPath(file)), error => error.code === 'ENOENT')
+    await assert.rejects(
+      lstat(join(fixture.attachments.root, 'file-objects', file.attachmentId.slice(7, 9), file.attachmentId.slice(7))),
+      error => error.code === 'ENOENT',
+    )
+  } finally {
+    await releaseAttachmentCleanupPlan(plan)
+  }
+})
+
+test('removes only the target file alias and retains shared canonical bytes', async (t) => {
+  const target = reference('file', 'same-bytes', 'target-name.txt')
+  const other = reference('file', 'same-bytes', 'other-name.txt')
+  const fixture = await makeFixture(t, [{ kind: 'file', ...target }], [{ kind: 'file', ...other }])
+  const plan = await prepareAttachmentCleanup({
+    sessionId: 'target',
+    session: fixture.session,
+    persistence: fixture.persistence,
+    agents: { get: () => undefined },
+  })
+  try {
+    const report = await executeAttachmentCleanup(plan, fixture.attachments)
+    assert.equal(report.removedFiles, 1)
+    assert.equal(report.retainedShared, 1)
+    assert.equal(report.retainedUnsafe, 0)
+    await assert.rejects(lstat(fixture.attachments.fileHostPath(target)), error => error.code === 'ENOENT')
+    assert.equal(await readFile(fixture.attachments.fileHostPath(other), 'utf8'), 'fake-file')
+  } finally {
+    await releaseAttachmentCleanupPlan(plan)
+  }
+})
+
+test('does not remove attachments when another Session has a live Agent', async (t) => {
+  const file = reference('file', 'file-payload', 'output.txt')
+  const fixture = await makeFixture(t, [{ kind: 'file', ...file }])
+  await assert.rejects(
+    prepareAttachmentCleanup({
+      sessionId: 'target',
+      session: fixture.session,
+      persistence: fixture.persistence,
+      agents: { get: id => id === 'other' ? {} : undefined },
+    }),
+    /Another chat .* is active/,
+  )
+  assert.equal((await stat(fixture.attachments.fileHostPath(file))).isFile(), true)
+})
+
+test('tracks completed uploads and refuses cleanup while one upload is pending', async () => {
+  const file = reference('file', 'file-bytes')
+  const image = reference('image', 'image-bytes')
+  const uploads = {
+    async upload(agent) { return { receiptId: 'r1', file } },
+    async uploadStream({ sessionId }) { return { receiptId: 'r2', file: { ...file, name: sessionId + '.txt' } } },
+    async uploadImageStream({ sessionId }) { return { receiptId: 'r3', image } },
+  }
+  const tracker = installFileUploadTracking(uploads, { warn() {} })
+  assert.equal(tracker.installed, 3)
+  await uploads.upload({ id: 'session-a' }, {})
+  await uploads.uploadStream({ sessionId: 'session-a' })
+  await uploads.uploadImageStream({ sessionId: 'session-a' })
+  assert.equal(tracker.pendingFor('session-a'), 0)
+  assert.equal(tracker.refsFor('session-a').length, 3)
+
+  let finish
+  uploads.uploadStream = async ({ sessionId }) => new Promise(resolve => {
+    finish = () => resolve({ receiptId: 'pending', file })
+    void sessionId
+  })
+  const pending = uploads.uploadStream({ sessionId: 'session-b' })
+  assert.equal(tracker.pendingFor('session-b'), 1)
+  finish()
+  await pending
+  assert.equal(tracker.pendingFor('session-b'), 0)
+  assert.equal(tracker.refsFor('session-b').length, 1)
+})
