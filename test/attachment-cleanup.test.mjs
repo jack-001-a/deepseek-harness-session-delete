@@ -9,6 +9,8 @@ import {
   collectAttachmentReferences,
   executeAttachmentCleanup,
   installFileUploadTracking,
+  installFileSystemTracking,
+  executeWorkspaceFileCleanup,
   prepareAttachmentCleanup,
   releaseAttachmentCleanupPlan,
 } from '../attachment-cleanup.js'
@@ -213,4 +215,95 @@ test('tracks completed uploads and refuses cleanup while one upload is pending',
   await pending
   assert.equal(tracker.pendingFor('session-b'), 0)
   assert.equal(tracker.refsFor('session-b').length, 1)
+})
+
+
+test('deletes only workspace files created by this Session through Harness file tools', async () => {
+  const target = { targetKey: 'file-key', displayPath: '/workspace/generated/report.md' }
+  const deleted = []
+  const fileSystem = {
+    async resolve(path) { return { targetKey: 'root:' + path, displayPath: path } },
+    contains(root, candidate) { return candidate.displayPath.startsWith(root.displayPath + '/') },
+    async stat() { return { type: 'file', version: 'v1' } },
+    async writeText() { return { operation: 'create', version: 'v1', before: null, after: 'report' } },
+    async writeBytes() { return { operation: 'create', version: 'v1', before: null, after: new Uint8Array() } },
+    async editText() { return { version: 'v1', before: 'old', after: 'new' } },
+    async patchText() { return { version: 'v1', before: 'old', after: 'new' } },
+    async deleteFile(file, expected, signal, policy) {
+      deleted.push({ file, expected, signal, policy })
+      return { before: 'report' }
+    },
+    async moveFile() { return { sourceBefore: null, destination: { operation: 'create', version: 'v1' }, sourceDeleted: true } },
+  }
+  const tracker = installFileSystemTracking(fileSystem, { warn() {} })
+  assert.equal(tracker.installed, 6)
+  const policy = { mode: 'workspace-write', workspaceRoot: '/workspace', sessionId: 'target' }
+  await fileSystem.writeText(target, 'report', undefined, undefined, policy)
+  assert.equal(tracker.filesFor('target').length, 1)
+
+  const report = await executeWorkspaceFileCleanup('target', tracker, fileSystem)
+  assert.deepEqual(report, {
+    removedWorkspaceFiles: 1,
+    retainedSharedWorkspaceFiles: 0,
+    retainedUnsafeWorkspaceFiles: 0,
+  })
+  assert.equal(deleted.length, 1)
+  assert.equal(deleted[0].file, target)
+  assert.deepEqual(deleted[0].expected, { version: 'v1' })
+  assert.equal(deleted[0].policy.sessionId, 'target')
+  assert.equal(tracker.filesFor('target').length, 0)
+})
+
+test('retains a workspace file created by this Session but subsequently written by another Session', async () => {
+  const target = { targetKey: 'shared-file-key', displayPath: '/workspace/shared.md' }
+  let writes = 0
+  let deletes = 0
+  const fileSystem = {
+    async resolve(path) { return { targetKey: 'root:' + path, displayPath: path } },
+    contains(root, candidate) { return candidate.displayPath.startsWith(root.displayPath + '/') },
+    async stat() { return { type: 'file', version: 'v2' } },
+    async writeText() {
+      writes += 1
+      return { operation: writes === 1 ? 'create' : 'update', version: writes === 1 ? 'v1' : 'v2', before: null, after: 'x' }
+    },
+    async writeBytes() { return { operation: 'create', version: 'v1' } },
+    async editText() { return { version: 'v1' } },
+    async patchText() { return { version: 'v1' } },
+    async deleteFile() { deletes += 1; return { before: null } },
+    async moveFile() { return { sourceDeleted: false } },
+  }
+  const tracker = installFileSystemTracking(fileSystem, { warn() {} })
+  await fileSystem.writeText(target, 'one', undefined, undefined, {
+    mode: 'workspace-write', workspaceRoot: '/workspace', sessionId: 'target',
+  })
+  await fileSystem.writeText(target, 'two', undefined, undefined, {
+    mode: 'workspace-write', workspaceRoot: '/workspace', sessionId: 'other',
+  })
+
+  assert.deepEqual(tracker.filesFor('target')[0].owners.sort(), ['other', 'target'])
+  const report = await executeWorkspaceFileCleanup('target', tracker, fileSystem)
+  assert.equal(report.removedWorkspaceFiles, 0)
+  assert.equal(report.retainedSharedWorkspaceFiles, 1)
+  assert.equal(deletes, 0)
+})
+
+test('does not claim an existing user workspace file from an update-only write', async () => {
+  const target = { targetKey: 'existing-file-key', displayPath: '/workspace/user-notes.md' }
+  const fileSystem = {
+    async resolve(path) { return { targetKey: 'root:' + path, displayPath: path } },
+    contains(root, candidate) { return candidate.displayPath.startsWith(root.displayPath + '/') },
+    async writeText() { return { operation: 'update', version: 'v2', before: 'user data', after: 'edited' } },
+    async writeBytes() { return { operation: 'create', version: 'v1' } },
+    async editText() { return { version: 'v1' } },
+    async patchText() { return { version: 'v1' } },
+    async deleteFile() { throw new Error('must not delete pre-existing user files') },
+    async moveFile() { return { sourceDeleted: false } },
+  }
+  const tracker = installFileSystemTracking(fileSystem, { warn() {} })
+  await fileSystem.writeText(target, 'edited', undefined, undefined, {
+    mode: 'workspace-write', workspaceRoot: '/workspace', sessionId: 'target',
+  })
+  assert.equal(tracker.filesFor('target').length, 0)
+  const report = await executeWorkspaceFileCleanup('target', tracker, fileSystem)
+  assert.equal(report.removedWorkspaceFiles, 0)
 })
