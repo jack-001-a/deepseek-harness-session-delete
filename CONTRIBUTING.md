@@ -9,8 +9,7 @@ regression test for every behavior change.
 - Node.js 22 or newer for the package unit suite. Real Harness 0.3.0-rc.2
   integration requires Node.js 24.22.3+ (24.x) or 26.13.1+ (26.x), matching
   the upstream Harness engine range.
-- npm (the project uses Node's built-in test runner and has no runtime
-  dependencies).
+- npm (the project uses Node's built-in test runner and has no runtime dependencies).
 - A local DeepSeek Harness checkout is only needed for the optional real
   persistence integration test; the normal unit suite uses test doubles.
 
@@ -19,14 +18,30 @@ Run the dependency-free checks:
     npm run check
     npm test
 
-`npm run check` also validates package entry points and published assets, English/Chinese package metadata parity, explicit GitHub Actions permissions, and full-commit-SHA pinning for external workflow actions.
+For a local coverage summary, run:
 
-The project uses ESM and node:test. The workflow-reference and npm export-path predicates are independently covered by `test/project-contracts.test.mjs` so changes to supply-chain and package-boundary checks are regression-tested.
+    npm run test:coverage
 
-The project uses ESM and node:test. Node browser-component tests load the
-actual client.js registration and dialog code with a minimal React stand-in.
-Host-side tests exercise the real service against temporary directories and
-fake Cordis/persistence services.
+This uses Node's built-in V8 coverage instrumentation and does not install a
+coverage package or change the runtime dependency graph. CI reports coverage
+across the supported Node.js and operating-system matrix. Windows on Node.js 26
+runs the same full test suite without coverage instrumentation because the
+upstream reporter currently fails on an empty temporary coverage file there. Treat the report as a
+trend and gap-finding aid: coverage percentages alone do not establish that
+filesystem safety, crash recovery or concurrency behavior is correct. Keep
+regression tests focused on observable invariants and failure paths.
+
+`npm run check` also validates package entry points and published assets,
+English/Chinese package metadata parity, explicit GitHub Actions permissions,
+and full-commit-SHA pinning for external workflow actions.
+
+The project uses ESM and node:test. The workflow-reference and npm export-path
+predicates are independently covered by `test/project-contracts.test.mjs` so
+changes to supply-chain and package-boundary checks are regression-tested.
+
+Node browser-component tests load the actual client.js registration and dialog
+code with a minimal React stand-in. Host-side tests exercise the real service
+against temporary directories and fake Cordis/persistence services.
 
 The optional Chromium visual contract reads the injected CSS from client.js
 and checks the Host Modal layout at desktop and mobile sizes, in light and dark

@@ -19,6 +19,9 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Added
 
+- Add a dependency-free `npm run test:coverage` command using Node's built-in coverage instrumentation, and run coverage reporting in the supported CI matrix (Windows/Node.js 26 uses the uninstrumented test command due to an upstream empty-coverage-file failure).
+
+
 - Add unit coverage for 0.3 `stat().location` and `config.root` without a legacy locator.
 - Add a pinned 0.3.0-rc.2 two-process persistence and real Web/Chromium UI lane to CI.
 

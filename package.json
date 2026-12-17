@@ -45,6 +45,7 @@
   "scripts": {
     "check": "node scripts/check-project.mjs",
     "test": "node --test",
+    "test:coverage": "node --experimental-test-coverage --test",
     "test:attachment-contract": "node --test test/attachment-reference-contract.test.mjs",
     "test:attachment-filesystem": "node --test test/attachment-hardlink-filesystem.test.mjs",
     "test:browser": "node scripts/verify-delete-dialog-browser.mjs"
