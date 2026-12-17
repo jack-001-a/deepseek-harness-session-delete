@@ -188,9 +188,15 @@ test('does not remove attachments when another Session has a live Agent', async 
 test('tracks completed uploads and refuses cleanup while one upload is pending', async () => {
   const file = reference('file', 'file-bytes')
   const image = reference('image', 'image-bytes')
+  let finishPending
   const uploads = {
     async upload(agent) { return { receiptId: 'r1', file } },
-    async uploadStream({ sessionId }) { return { receiptId: 'r2', file: { ...file, name: sessionId + '.txt' } } },
+    async uploadStream({ sessionId }) {
+      if (sessionId === 'session-b') {
+        return new Promise(resolve => { finishPending = () => resolve({ receiptId: 'pending', file }) })
+      }
+      return { receiptId: 'r2', file: { ...file, name: sessionId + '.txt' } }
+    },
     async uploadImageStream({ sessionId }) { return { receiptId: 'r3', image } },
   }
   const tracker = installFileUploadTracking(uploads, { warn() {} })
@@ -201,14 +207,9 @@ test('tracks completed uploads and refuses cleanup while one upload is pending',
   assert.equal(tracker.pendingFor('session-a'), 0)
   assert.equal(tracker.refsFor('session-a').length, 3)
 
-  let finish
-  uploads.uploadStream = async ({ sessionId }) => new Promise(resolve => {
-    finish = () => resolve({ receiptId: 'pending', file })
-    void sessionId
-  })
   const pending = uploads.uploadStream({ sessionId: 'session-b' })
   assert.equal(tracker.pendingFor('session-b'), 1)
-  finish()
+  finishPending()
   await pending
   assert.equal(tracker.pendingFor('session-b'), 0)
   assert.equal(tracker.refsFor('session-b').length, 1)
