@@ -405,3 +405,53 @@ test('moving a tracked file into an existing user destination does not claim the
   })
   assert.equal(tracker.filesFor('target').length, 0)
 })
+
+
+test('takes other Session write ownership before deleting workspace-only files', async (t) => {
+  const fixture = await makeFixture(t, [])
+  let opened = 0
+  let closed = 0
+  const originalOpen = fixture.persistence.open
+  fixture.persistence.open = async (id, access) => {
+    const handle = await originalOpen(id, access)
+    opened += 1
+    return {
+      ...handle,
+      async close() {
+        closed += 1
+        await handle.close()
+      },
+    }
+  }
+  const workspaceFileTracker = {
+    filesFor: id => id === 'target' ? [{ creator: 'target', key: 'created-file' }] : [],
+  }
+  const plan = await prepareAttachmentCleanup({
+    sessionId: 'target',
+    session: fixture.session,
+    persistence: fixture.persistence,
+    agents: { get: () => undefined },
+    workspaceFileTracker,
+  })
+  assert.equal(opened, 1, 'the other Session is write-locked even without target attachment references')
+  assert.equal(closed, 0, 'the handle stays held through the subsequent file deletion')
+  await releaseAttachmentCleanupPlan(plan)
+  assert.equal(closed, 1)
+})
+
+test('blocks workspace-only cleanup when another Session has a live Agent', async (t) => {
+  const fixture = await makeFixture(t, [])
+  const workspaceFileTracker = {
+    filesFor: id => id === 'target' ? [{ creator: 'target', key: 'created-file' }] : [],
+  }
+  await assert.rejects(
+    prepareAttachmentCleanup({
+      sessionId: 'target',
+      session: fixture.session,
+      persistence: fixture.persistence,
+      agents: { get: id => id === 'other' ? {} : undefined },
+      workspaceFileTracker,
+    }),
+    /Another chat .* is active/,
+  )
+})
