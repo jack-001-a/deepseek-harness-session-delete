@@ -138,6 +138,184 @@ export function installFileUploadTracking(fileUploads, logger) {
   return tracker
 }
 
+/**
+ * Track files created or updated through Harness's session-scoped FileSystem
+ * tools. Only a FileSystem create operation establishes ownership; editing an
+ * existing untracked path never makes it eligible for deletion.
+ */
+export function installFileSystemTracking(fileSystem, logger) {
+  const tracker = {
+    records: new Map(),
+    installed: 0,
+    filesFor(sessionId) {
+      return [...this.records.values()]
+        .filter(record => record.owners.has(sessionId))
+        .map(record => ({
+          ...record,
+          owners: [...record.owners],
+          policy: { ...record.policy },
+        }))
+    },
+    forget(targetKey) {
+      this.records.delete(targetKey)
+    },
+    async recordWrite(target, policy, outcome, allowCreate) {
+      const sessionId = policy?.sessionId
+      if (typeof sessionId !== 'string' || sessionId.length === 0
+        || typeof target?.targetKey !== 'string' || typeof target?.displayPath !== 'string'
+        || typeof outcome?.version !== 'string') return
+      const key = target.targetKey
+      const previous = this.records.get(key)
+      if (previous === undefined && !(allowCreate && outcome.operation === 'create')) return
+
+      // Only accept targets that the same execution policy placed beneath its
+      // workspace or one of its explicitly granted writable roots.
+      const roots = [policy.workspaceRoot, ...(Array.isArray(policy.additionalWritableRoots) ? policy.additionalWritableRoots : [])]
+        .filter(root => typeof root === 'string' && isAbsolute(root))
+      let rootPath
+      for (const candidate of roots) {
+        try {
+          const rootTarget = await fileSystem.resolve(candidate)
+          if (fileSystem.contains(rootTarget, target)) {
+            rootPath = candidate
+            break
+          }
+        } catch {
+          // An absent or unresolvable writable root is not a deletion grant.
+        }
+      }
+      if (rootPath === undefined) return
+
+      if (previous === undefined) {
+        this.records.set(key, {
+          key,
+          target,
+          path: target.displayPath,
+          creator: sessionId,
+          owners: new Set([sessionId]),
+          version: outcome.version,
+          policy: {
+            mode: policy.mode,
+            workspaceRoot: policy.workspaceRoot,
+            ...(Array.isArray(policy.additionalWritableRoots)
+              ? { additionalWritableRoots: [...policy.additionalWritableRoots] }
+              : {}),
+            sessionId,
+          },
+          rootPath,
+        })
+      } else {
+        previous.owners.add(sessionId)
+        previous.target = target
+        previous.path = target.displayPath
+        previous.version = outcome.version
+        previous.policy = {
+          mode: policy.mode,
+          workspaceRoot: policy.workspaceRoot,
+          ...(Array.isArray(policy.additionalWritableRoots)
+            ? { additionalWritableRoots: [...policy.additionalWritableRoots] }
+            : {}),
+          sessionId,
+        }
+        previous.rootPath = rootPath
+      }
+    },
+  }
+
+  const wrap = (name, handler) => {
+    let original
+    try { original = fileSystem?.[name] } catch { original = undefined }
+    if (typeof original !== 'function') return
+    const wrapped = function (...args) {
+      let result
+      try { result = original.apply(this, args) } catch (error) { throw error }
+      return Promise.resolve(result).then(async outcome => {
+        await handler(args, outcome)
+        return outcome
+      })
+    }
+    try {
+      for (const key of Reflect.ownKeys(original)) {
+        if (key === 'name' || key === 'length' || key === 'arguments' || key === 'caller' || key === 'prototype') continue
+        const descriptor = Object.getOwnPropertyDescriptor(original, key)
+        if (descriptor !== undefined) Object.defineProperty(wrapped, key, descriptor)
+      }
+      Object.defineProperty(fileSystem, name, {
+        configurable: true,
+        writable: true,
+        value: wrapped,
+      })
+      tracker.installed += 1
+    } catch (error) {
+      logger?.warn?.('sessionDelete: could not track workspace file operation ' + name + ': ' + String(error))
+    }
+  }
+
+  for (const name of ['writeText', 'writeBytes']) {
+    wrap(name, async (args, outcome) => tracker.recordWrite(args[0], args[4], outcome, true))
+  }
+  for (const name of ['editText', 'patchText']) {
+    wrap(name, async (args, outcome) => tracker.recordWrite(args[0], args[4], outcome, false))
+  }
+  wrap('deleteFile', async (args) => {
+    const targetKey = args[0]?.targetKey
+    if (typeof targetKey === 'string') tracker.forget(targetKey)
+  })
+  wrap('moveFile', async (args, outcome) => {
+    const policy = args[4]
+    if (outcome?.destination?.operation === 'create') {
+      await tracker.recordWrite(args[1], policy, outcome.destination, true)
+    }
+    if (outcome?.sourceDeleted === true) {
+      const sourceKey = args[0]?.targetKey
+      if (typeof sourceKey === 'string') tracker.forget(sourceKey)
+    }
+  })
+  return tracker
+}
+
+/** Delete only files created by this Session and not subsequently used by another tracked Session. */
+export async function executeWorkspaceFileCleanup(sessionId, tracker, fileSystem) {
+  const report = { removedWorkspaceFiles: 0, retainedSharedWorkspaceFiles: 0, retainedUnsafeWorkspaceFiles: 0 }
+  if (!tracker || typeof fileSystem?.resolve !== 'function'
+    || typeof fileSystem?.contains !== 'function'
+    || typeof fileSystem?.deleteFile !== 'function') return report
+
+  for (const record of tracker.filesFor(sessionId)) {
+    if (record.creator !== sessionId) continue
+    if (record.owners.some(owner => owner !== sessionId)) {
+      report.retainedSharedWorkspaceFiles += 1
+      continue
+    }
+    try {
+      const root = await fileSystem.resolve(record.rootPath)
+      if (!fileSystem.contains(root, record.target)) {
+        throw new AttachmentCleanupError('A tracked workspace file is no longer inside its recorded writable root.')
+      }
+      const current = await fileSystem.stat(record.target)
+      if (current === undefined) {
+        tracker.forget(record.key)
+        continue
+      }
+      if (current.version !== record.version) {
+        throw new AttachmentCleanupError('A tracked workspace file changed after its last Session-owned write.')
+      }
+      await fileSystem.deleteFile(
+        record.target,
+        { version: record.version },
+        undefined,
+        record.policy,
+      )
+      tracker.forget(record.key)
+      report.removedWorkspaceFiles += 1
+    } catch {
+      // Stale, moved, shared, or provider-rejected paths remain untouched.
+      report.retainedUnsafeWorkspaceFiles += 1
+    }
+  }
+  return report
+}
+
 async function readHandleEvents(handle) {
   const events = []
   let offset = 0
