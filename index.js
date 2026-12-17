@@ -832,7 +832,7 @@ function captureOwnerServices(ctx) {
   try { services.logger = ctx?.logger } catch { services.logger = undefined }
   services.agentHandleTracker = installAgentHandleTracking(services.agents, ctx)
   services.fileUploadTracker = installFileUploadTracking(services.fileUploads, services.logger)
-  services.workspaceFileTracker = installFileSystemTracking(services.fs, services.logger)
+  services.workspaceFileTracker = installFileSystemTracking(services.fs, services.logger, ctx)
   for (const name of ['waterfall', 'parallel', 'emit']) {
     try {
       const method = ctx?.[name]
@@ -2875,6 +2875,7 @@ class SessionDeleteService {
         && typeof this[OWNER_SERVICES].attachments?.fileHostPath === 'function'
         && this[OWNER_SERVICES].fileUploadTracker?.installed === 3
         && this[OWNER_SERVICES].workspaceFileTracker?.installed === 6
+        && this[OWNER_SERVICES].workspaceFileTracker?.observing === true
         && typeof persistence?.open === 'function'
         && typeof persistence?.flush === 'function'
         && typeof persistence?.list === 'function',
