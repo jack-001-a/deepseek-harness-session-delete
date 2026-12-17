@@ -13,6 +13,7 @@
         - workspaceRegistry
         - fileUploads
         - attachments
+        - fs
       config:
         # 'trash' moves the conversation into a recoverable trash area and
         # purges it after `retentionDays`; 'permanent' removes it at once.
