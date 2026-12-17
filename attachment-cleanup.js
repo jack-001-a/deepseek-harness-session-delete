@@ -237,6 +237,20 @@ export function installFileSystemTracking(fileSystem, logger) {
 
       const effectivePolicy = policy ?? previous.policy
       const sessionId = effectivePolicy?.sessionId
+      // If the destination already existed, a move may have replaced a
+      // user-owned file. Never transfer creator ownership into it. Only merge
+      // a writer into an already-tracked destination, then retire the source.
+      if (outcome.destination.operation !== 'create') {
+        const destinationRecord = this.records.get(destinationKey)
+        if (destinationRecord !== undefined && typeof sessionId === 'string' && sessionId.length > 0) {
+          destinationRecord.owners.add(sessionId)
+          destinationRecord.version = outcome.destination.version
+          destinationRecord.target = destination
+          destinationRecord.path = destination.displayPath
+        }
+        if (outcome.sourceDeleted === true) this.records.delete(sourceKey)
+        return
+      }
       const roots = [
         effectivePolicy?.workspaceRoot,
         ...(Array.isArray(effectivePolicy?.additionalWritableRoots) ? effectivePolicy.additionalWritableRoots : []),
@@ -480,7 +494,32 @@ export async function prepareAttachmentCleanup({
     }
 
     const otherRefs = []
-    for (const handle of handles) otherRefs.push(...collectAttachmentReferences(await readHandleEvents(handle)))
+    for (const handle of handles) {
+      otherRefs.push(...collectAttachmentReferences(await readHandleEvents(handle)))
+    }
+    // Uploads can be durably published before their Session event is appended.
+    // The receipt table is process-local and therefore supplements (never
+    // replaces) the durable log scan for every other Session as well.
+    for (const snapshot of firstSnapshots) {
+      const id = snapshot.header.id
+      if (id === sessionId) continue
+      if (tracker?.pendingFor?.(id) > 0) {
+        throw new AttachmentCleanupError(
+          'Another chat has a file upload in progress. Wait for it to finish before deleting chat files.',
+        )
+      }
+      for (const ref of tracker?.refsFor?.(id) ?? []) {
+        const item = collectAttachmentReferences(ref)[0]
+        if (!item) continue
+        const key = item.kind === 'image'
+          ? 'image:' + item.attachmentId.slice(7)
+          : 'file:' + item.attachmentId.slice(7) + ':' + item.name
+        const exists = otherRefs.some(existing => (existing.kind === 'image'
+          ? 'image:' + existing.attachmentId.slice(7)
+          : 'file:' + existing.attachmentId.slice(7) + ':' + existing.name) === key)
+        if (!exists) otherRefs.push(item)
+      }
+    }
     return { sessionId, targetRefs, otherRefs, handles, released: false }
   } catch (error) {
     await Promise.allSettled(handles.map(handle => handle.close()))
