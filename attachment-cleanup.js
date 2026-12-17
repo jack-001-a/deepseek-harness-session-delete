@@ -197,6 +197,14 @@ export function installFileSystemTracking(fileSystem, logger) {
       }
       if (rootPath === undefined) return
 
+      const savedPolicy = {
+        mode: policy.mode,
+        workspaceRoot: policy.workspaceRoot,
+        ...(Array.isArray(policy.additionalWritableRoots)
+          ? { additionalWritableRoots: [...policy.additionalWritableRoots] }
+          : {}),
+        sessionId,
+      }
       if (previous === undefined) {
         this.records.set(key, {
           key,
@@ -205,14 +213,7 @@ export function installFileSystemTracking(fileSystem, logger) {
           creator: sessionId,
           owners: new Set([sessionId]),
           version: outcome.version,
-          policy: {
-            mode: policy.mode,
-            workspaceRoot: policy.workspaceRoot,
-            ...(Array.isArray(policy.additionalWritableRoots)
-              ? { additionalWritableRoots: [...policy.additionalWritableRoots] }
-              : {}),
-            sessionId,
-          },
+          policy: savedPolicy,
           rootPath,
         })
       } else {
@@ -220,16 +221,64 @@ export function installFileSystemTracking(fileSystem, logger) {
         previous.target = target
         previous.path = target.displayPath
         previous.version = outcome.version
-        previous.policy = {
-          mode: policy.mode,
-          workspaceRoot: policy.workspaceRoot,
-          ...(Array.isArray(policy.additionalWritableRoots)
-            ? { additionalWritableRoots: [...policy.additionalWritableRoots] }
-            : {}),
-          sessionId,
-        }
+        previous.policy = savedPolicy
         previous.rootPath = rootPath
       }
+    },
+    async recordMove(source, destination, policy, outcome) {
+      const sourceKey = source?.targetKey
+      const destinationKey = destination?.targetKey
+      const previous = typeof sourceKey === 'string' ? this.records.get(sourceKey) : undefined
+      // A move is not a create. Never claim a user-owned source merely because
+      // the destination operation created a new directory entry.
+      if (previous === undefined) return
+      if (typeof destinationKey !== 'string' || typeof destination?.displayPath !== 'string'
+        || typeof outcome?.destination?.version !== 'string') return
+
+      const effectivePolicy = policy ?? previous.policy
+      const sessionId = effectivePolicy?.sessionId
+      const roots = [
+        effectivePolicy?.workspaceRoot,
+        ...(Array.isArray(effectivePolicy?.additionalWritableRoots) ? effectivePolicy.additionalWritableRoots : []),
+      ].filter(root => typeof root === 'string' && isAbsolute(root))
+      let rootPath
+      for (const candidate of roots) {
+        try {
+          const rootTarget = await fileSystem.resolve(candidate)
+          if (fileSystem.contains(rootTarget, destination)) {
+            rootPath = candidate
+            break
+          }
+        } catch {
+          // A moved file outside a currently granted root is no longer eligible.
+        }
+      }
+      if (rootPath === undefined) {
+        if (outcome.sourceDeleted === true) this.records.delete(sourceKey)
+        return
+      }
+      const owners = new Set(previous.owners)
+      if (typeof sessionId === 'string' && sessionId.length > 0) owners.add(sessionId)
+      const movedPolicy = {
+        mode: effectivePolicy.mode,
+        workspaceRoot: effectivePolicy.workspaceRoot,
+        ...(Array.isArray(effectivePolicy.additionalWritableRoots)
+          ? { additionalWritableRoots: [...effectivePolicy.additionalWritableRoots] }
+          : {}),
+        ...(typeof sessionId === 'string' && sessionId.length > 0 ? { sessionId } : {}),
+      }
+      const moved = {
+        ...previous,
+        key: destinationKey,
+        target: destination,
+        path: destination.displayPath,
+        owners,
+        version: outcome.destination.version,
+        policy: movedPolicy,
+        rootPath,
+      }
+      this.records.set(destinationKey, moved)
+      if (outcome.sourceDeleted === true) this.records.delete(sourceKey)
     },
   }
 
@@ -273,14 +322,7 @@ export function installFileSystemTracking(fileSystem, logger) {
     if (typeof targetKey === 'string') tracker.forget(targetKey)
   })
   wrap('moveFile', async (args, outcome) => {
-    const policy = args[4]
-    if (outcome?.destination?.operation === 'create') {
-      await tracker.recordWrite(args[1], policy, outcome.destination, true)
-    }
-    if (outcome?.sourceDeleted === true) {
-      const sourceKey = args[0]?.targetKey
-      if (typeof sourceKey === 'string') tracker.forget(sourceKey)
-    }
+    await tracker.recordMove(args[0], args[1], args[4], outcome)
   })
   return tracker
 }
