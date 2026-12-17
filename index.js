@@ -904,7 +904,12 @@ class SessionDeleteService {
       || typeof attachments?.imageHostPath !== 'function'
       || typeof attachments?.fileHostPath !== 'function'
       || tracker?.installed !== 3
-      || ctx.workspaceFileTracker?.installed !== 6) {
+      || ctx.workspaceFileTracker?.installed !== 6
+      || ctx.workspaceFileTracker?.observing !== true
+      || typeof ctx.fs?.resolve !== 'function'
+      || typeof ctx.fs?.contains !== 'function'
+      || typeof ctx.fs?.stat !== 'function'
+      || typeof ctx.fs?.deleteFile !== 'function') {
       throw new SessionDeleteError(
         'session-delete/files-unsupported',
         'sessionDelete: this Host does not expose the complete local attachment cleanup capabilities; nothing was changed',
@@ -2876,6 +2881,10 @@ class SessionDeleteService {
         && this[OWNER_SERVICES].fileUploadTracker?.installed === 3
         && this[OWNER_SERVICES].workspaceFileTracker?.installed === 6
         && this[OWNER_SERVICES].workspaceFileTracker?.observing === true
+        && typeof this[OWNER_SERVICES].fs?.resolve === 'function'
+        && typeof this[OWNER_SERVICES].fs?.contains === 'function'
+        && typeof this[OWNER_SERVICES].fs?.stat === 'function'
+        && typeof this[OWNER_SERVICES].fs?.deleteFile === 'function'
         && typeof persistence?.open === 'function'
         && typeof persistence?.flush === 'function'
         && typeof persistence?.list === 'function',
