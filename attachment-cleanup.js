@@ -16,11 +16,11 @@ const READ_BATCH = 512
 function samePath(left, right) {
   const normalize = (value) => {
     if (process.platform !== 'win32') return resolve(value)
-    let path = String(value).replace(/\\//gu, '\\\\')
-    const extendedPrefix = '\\\\?\\\\'
+    let path = String(value).replace(/\//gu, '\\')
+    const extendedPrefix = '\\\\?\\'
     if (path.startsWith(extendedPrefix)) {
       path = path.slice(extendedPrefix.length)
-      if (path.toLocaleUpperCase('en-US').startsWith('UNC\\\\')) {
+      if (path.toLocaleUpperCase('en-US').startsWith('UNC\\')) {
         path = '\\\\' + path.slice(4)
       }
     }
