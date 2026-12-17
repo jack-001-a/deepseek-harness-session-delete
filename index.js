@@ -1399,6 +1399,7 @@ class SessionDeleteService {
     }
     return this.runTrashOperation('delete-permanently', sessionId, async () => {
       let trashed = this.mode === 'trash' ? await this.trashEntryFor(sessionId) : undefined
+      let restoredForCleanup = false
       // A recoverable transcript must first return to its store so its complete
       // attachment references can be inventoried before permanent deletion.
       if (deleteFiles === true && trashed !== undefined && trashed.restoreState === undefined) {
@@ -1410,12 +1411,31 @@ class SessionDeleteService {
             { sessionId },
           )
         }
+        restoredForCleanup = true
         trashed = undefined
       }
       if (deleteFiles !== true && trashed !== undefined && trashed.restoreState === undefined) {
         return this.runPurge(sessionId)
       }
-      const fileCleanupPlan = deleteFiles === true ? await this.prepareFileCleanup(sessionId) : undefined
+
+      let fileCleanupPlan
+      try {
+        fileCleanupPlan = deleteFiles === true ? await this.prepareFileCleanup(sessionId) : undefined
+      } catch (error) {
+        // A failed preflight must not silently turn the user's Trash item into
+        // a restored conversation. Recreate the recoverable Trash entry before
+        // returning the refusal.
+        if (restoredForCleanup) {
+          try { await this.runDelete(sessionId, { mode: 'trash', displayTitle }) }
+          catch (rollbackError) {
+            this[OWNER_SERVICES].logger?.warn(
+              `sessionDelete: attachment cleanup preflight failed for "${sessionId}" and the restored chat could not be returned to Trash: ${String(rollbackError)}`,
+            )
+          }
+        }
+        throw error
+      }
+
       try {
         const outcome = await this.runDelete(sessionId, {
           mode: 'permanent',
@@ -1427,6 +1447,16 @@ class SessionDeleteService {
           await this.discardTrashEntry(trashed.path)
         }
         return outcome
+      } catch (error) {
+        if (restoredForCleanup) {
+          try { await this.runDelete(sessionId, { mode: 'trash', displayTitle }) }
+          catch (rollbackError) {
+            this[OWNER_SERVICES].logger?.warn(
+              `sessionDelete: permanent deletion failed for "${sessionId}" and the restored chat could not be returned to Trash: ${String(rollbackError)}`,
+            )
+          }
+        }
+        throw error
       } finally {
         await releaseAttachmentCleanupPlan(fileCleanupPlan)
       }
