@@ -25,15 +25,11 @@ async function load(key) {
   return import(pathToFileURL(join(harnessRoot, packages[key], 'lib/index.js')).href)
 }
 
-/** Resolve a stored artifact through the public 0.3 snapshot, with a 0.2 fallback. */
-async function sessionArtifactPath(persistence, sessionId, fallbackHeader) {
+/** Resolve a materialized artifact through the supported DSH 0.3 snapshot API. */
+async function sessionArtifactPath(persistence, sessionId) {
   const snapshot = await persistence.stat(sessionId)
   if (typeof snapshot?.location?.path === 'string') return snapshot.location.path
-  if (typeof persistence.locate === 'function') {
-    const legacy = persistence.locate.call(persistence, snapshot?.header ?? fallbackHeader)
-    if (typeof legacy?.path === 'string') return legacy.path
-  }
-  throw new Error('The persistence provider did not expose a materialized Session artifact location.')
+  throw new Error('The DSH 0.3 persistence snapshot did not expose a materialized Session artifact location.')
 }
 function deferred() {
   let resolve
@@ -194,7 +190,7 @@ try {
     { type: 'turn/end', seq: 1, time: 12, data: { turn: 1, reason: { kind: 'completed' } } },
   ])
   await seed.close()
-  const originalPath = await sessionArtifactPath(persistence, raceId, raceHeader)
+  const originalPath = await sessionArtifactPath(persistence, raceId)
   const originalBytes = await readFile(originalPath)
   assert.equal((await service.delete(raceId)).trashed, true)
   const raceEntry = await service.trashEntryFor(raceId)

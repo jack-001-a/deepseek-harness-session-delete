@@ -55,10 +55,10 @@ jobs:
 
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          node-version: 22
+          node-version: 24.22.3
           registry-url: https://registry.npmjs.org
 
-      # npm Trusted Publishing requires npm CLI >= 11.5.1 and Node >= 22.14.
+      # Node 24.22.3 satisfies the current DSH engine and npm Trusted Publishing requirements.
       # Pin the CLI to make the OIDC publishing environment reproducible.
       - name: Install npm CLI with Trusted Publishing support
         run: npm install --global npm@11.21.2
@@ -71,7 +71,7 @@ jobs:
             echo "CHANGELOG.md has no release section for $version" >&2
             exit 1
           fi
-          node -e "const [major, minor] = process.versions.node.split('.').map(Number); if (major < 22 || (major === 22 && minor < 14)) throw new Error('npm Trusted Publishing requires Node.js >= 22.14.0')"
+          node -e "const [major, minor, patch] = process.versions.node.split('.').map(Number); const supported = (major === 24 && (minor > 22 || (minor === 22 && patch >= 3))) || major > 26 || (major === 26 && (minor > 13 || (minor === 13 && patch >= 1))); if (!supported) throw new Error('Node.js must satisfy ^24.22.3 || >=26.13.1')"
           if [[ "${GITHUB_REF_TYPE}" == "tag" ]]; then
             git fetch --no-tags origin main
             if ! git merge-base --is-ancestor "$GITHUB_SHA" FETCH_HEAD; then

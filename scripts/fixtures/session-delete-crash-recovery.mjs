@@ -61,13 +61,13 @@ const sessions = {
   detachEntered: () => {},
 }
 const persistence = {
-  root,
-  stat: async () => ({ header: { id: sessionId, cwd: sessionDir } }),
-  list: async () => [],
-  locate: (header) => ({
-    kind: 'jsonl',
-    path: join(root, '--project--', header.id, 'session.4.jsonl'),
+  config: { root },
+  stat: async () => ({
+    header: { id: sessionId, cwd: sessionDir },
+    sizeBytes: 10,
+    location: { kind: 'jsonl', path: join(root, '--project--', sessionId, 'session.4.jsonl') },
   }),
+  list: async () => [],
 }
 const provided = new Map()
 const ctx = {

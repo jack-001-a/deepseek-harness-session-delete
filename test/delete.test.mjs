@@ -53,13 +53,10 @@ function harness(options = {}) {
     sessions.store.set(entry.id, entry)
   }
   const persistence = {
-    // The shipped JSONL backend publishes its root; the plugin uses it as
-    // the anchor of every containment check.
-    root: options.root,
-    config: options.persistenceConfig,
+    // DSH 0.3 exposes the trusted store root through config.root.
+    config: options.persistenceConfig ?? (typeof options.root === 'string' ? { root: options.root } : undefined),
     stat: options.stat ?? (async () => undefined),
     list: options.list ?? (async () => []),
-    locate: options.locate ?? (() => ({ kind: 'jsonl', path: join(options.dir ?? tmpdir(), 'session.4.jsonl') })),
   }
   if (typeof options.open === 'function') persistence.open = options.open
   const registry = options.registry ?? {
@@ -169,16 +166,19 @@ async function assertAttachmentFixturesIntact(fixtures) {
 }
 
 /**
- * One stored session whose locator points at the session directory's log.
+ * One stored session represented by the DSH 0.3 public persistence snapshot.
  * @param store - the paths of the stored session.
- * @returns the harness options for that session.
+ * @returns the harness options for that store.
  */
 function storedTarget(store) {
   return {
-    root: store.root,
+    persistenceConfig: { root: store.root },
     dir: store.dir,
-    stat: async () => ({ header: { id: SESSION_ID, cwd: store.dir } }),
-    locate: () => ({ kind: 'jsonl', path: join(store.dir, 'session.4.jsonl') }),
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.dir },
+      sizeBytes: 10,
+      location: { kind: 'jsonl', path: join(store.dir, 'session.4.jsonl') },
+    }),
   }
 }
 
@@ -196,7 +196,6 @@ function snapshotLocationTarget(store) {
       sizeBytes: 10,
       location: { kind: 'jsonl', path: store.log },
     }),
-    locate: undefined,
   }
 }
 
@@ -220,9 +219,12 @@ async function addSecondSession(store) {
  */
 function twoSessionTarget(store) {
   return {
-    root: store.root,
-    stat: async (id) => ({ header: { id, cwd: store.project } }),
-    locate: (header) => ({ kind: 'jsonl', path: join(store.project, header.id, 'session.4.jsonl') }),
+    persistenceConfig: { root: store.root },
+    stat: async (id) => ({
+      header: { id, cwd: store.project },
+      sizeBytes: 10,
+      location: { kind: 'jsonl', path: join(store.project, id, 'session.4.jsonl') },
+    }),
   }
 }
 
@@ -706,9 +708,12 @@ test('Trash names escape Windows device basenames even when session ids include 
     const store = await makeStore()
     t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
     const h = harness({
-      root: store.root,
-      stat: async () => ({ header: { id: sessionId, cwd: store.dir } }),
-      locate: () => ({ kind: 'jsonl', path: join(store.dir, 'session.4.jsonl') }),
+      persistenceConfig: { root: store.root },
+      stat: async () => ({
+        header: { id: sessionId, cwd: store.dir },
+        sizeBytes: 10,
+        location: { kind: 'jsonl', path: join(store.dir, 'session.4.jsonl') },
+      }),
     })
 
     const outcome = await h.service.delete(sessionId)
@@ -913,7 +918,11 @@ test('already deleted: a second call reports not-found rather than claiming a re
     stat: async () => {
       try {
         await stat(store.log)
-        return { header: { id: SESSION_ID, cwd: store.dir } }
+        return {
+          header: { id: SESSION_ID, cwd: store.dir },
+          sizeBytes: 10,
+          location: { kind: 'jsonl', path: store.log },
+        }
       } catch {
         return undefined
       }
@@ -928,7 +937,6 @@ test('unmaterialized session: nothing is removed, but the row is still released'
   const store = await makeStore()
   const h = harness({
     ...storedTarget(store),
-    locate: () => ({ kind: 'jsonl', path: join(store.dir, 'session.4.jsonl') }),
     stat: async () => ({ header: { id: SESSION_ID, cwd: store.dir } }),
   })
   await rm(store.dir, { recursive: true, force: true })
@@ -1220,10 +1228,9 @@ test('permanent deletion re-checks projection cache when a disposal checkpoint r
   assert.equal(cache.has(SESSION_ID), false)
 })
 
-test('Harness 0.3 stat().location and config.root work without a legacy locator', async () => {
+test('current DSH stat().location and config.root drive safe deletion', async () => {
   const store = await makeStore()
   const h = harness(snapshotLocationTarget(store))
-  delete h.ctx.sessionPersistence.locate
 
   assert.equal(h.service.storeRoot(), store.root)
   const described = await h.service.describe()
@@ -1243,9 +1250,7 @@ test('a missing 0.3 stat snapshot is not mistaken for an unmaterialized pending 
   const h = harness({
     persistenceConfig: { root: store.root },
     stat: async () => undefined,
-    locate: undefined,
   })
-  delete h.ctx.sessionPersistence.locate
 
   await assert.rejects(h.service.resolveArtifact({ id: SESSION_ID, cwd: store.dir }, SESSION_ID), (error) => {
     assert.equal(error.code, 'session-delete/unsupported-store')
@@ -1255,14 +1260,12 @@ test('a missing 0.3 stat snapshot is not mistaken for an unmaterialized pending 
   assert.ok((await stat(store.log)).isFile(), 'the existing artifact must remain untouched')
 })
 
-test('a store without a locator is refused before stopping or detaching a live Session', async () => {
+test('a snapshot without a materialized location is refused before stopping a live Session', async () => {
   const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: tmpdir() } }
   const h = harness({
     live,
-    stat: async () => ({ header: live.header }),
-    locate: undefined,
+    stat: async () => ({ header: live.header, sizeBytes: 10 }),
   })
-  h.ctx.sessionPersistence.locate = undefined
   await assert.rejects(
     h.service.delete(SESSION_ID),
     (error) => error.code === 'session-delete/unsupported-store',
@@ -1280,7 +1283,11 @@ test('an unverified handle-backed artifact layout is refused before stopping a l
   const h = harness({
     ...storedTarget(store),
     live,
-    locate: () => ({ kind: 'dir', path: store.dir }),
+    stat: async () => ({
+      header: live.header,
+      sizeBytes: 10,
+      location: { kind: 'dir', path: store.dir },
+    }),
     open: async () => {
       openCalls += 1
       return { access: 'write', header: live.header, close: async () => {} }
@@ -1304,7 +1311,11 @@ test('an unknown artifact kind is refused and nothing is removed', async () => {
   const store = await makeStore()
   const h = harness({
     ...storedTarget(store),
-    locate: () => ({ kind: 'mystery', path: store.dir }),
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.dir },
+      sizeBytes: 10,
+      location: { kind: 'mystery', path: store.dir },
+    }),
   })
 
   await assert.rejects(h.service.delete(SESSION_ID), (error) => {
@@ -1322,7 +1333,11 @@ test('an artifact outside the store root is refused', async () => {
   const outside = await makeStore()
   const h = harness({
     ...storedTarget(store),
-    locate: () => ({ kind: 'dir', path: outside.dir }),
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.dir },
+      sizeBytes: 10,
+      location: { kind: 'dir', path: outside.dir },
+    }),
   })
 
   await assert.rejects(h.service.delete(SESSION_ID), (error) => {
@@ -1362,7 +1377,7 @@ test('a log file may not be widened into its directory without a store root', as
   const store = await makeStore()
   const h = harness({
     ...storedTarget(store),
-    root: undefined,
+    persistenceConfig: undefined,
   })
 
   await assert.rejects(h.service.delete(SESSION_ID), (error) => {
@@ -1377,8 +1392,12 @@ test('a file artifact is refused when the store does not expose a root', async (
   const store = await makeStore()
   const h = harness({
     ...storedTarget(store),
-    root: undefined,
-    locate: () => ({ kind: 'file', path: store.log }),
+    persistenceConfig: undefined,
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.dir },
+      sizeBytes: 10,
+      location: { kind: 'file', path: store.log },
+    }),
   })
 
   await assert.rejects(h.service.delete(SESSION_ID), (error) => {
@@ -1394,9 +1413,13 @@ test('a directory artifact is refused when the store has no root, including perm
   const store = await makeStore()
   const h = harness({
     ...storedTarget(store),
-    root: undefined,
+    persistenceConfig: undefined,
     config: { mode: 'permanent' },
-    locate: () => ({ kind: 'dir', path: store.dir }),
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.dir },
+      sizeBytes: 10,
+      location: { kind: 'dir', path: store.dir },
+    }),
   })
 
   await assert.rejects(h.service.delete(SESSION_ID), (error) => {
@@ -1842,9 +1865,12 @@ test('Trash and Restore preserve a dangling file symlink as a filesystem entry',
   await symlink(missingTarget, target, 'file')
 
   const h = harness({
-    root: store.root,
-    stat: async () => ({ header: { id: SESSION_ID, cwd: store.project } }),
-    locate: () => ({ kind: 'file', path: target }),
+    persistenceConfig: { root: store.root },
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.project },
+      sizeBytes: 10,
+      location: { kind: 'file', path: target },
+    }),
   })
 
   const deleted = await h.service.delete(SESSION_ID)
@@ -2531,7 +2557,7 @@ test('audit append and retention trimming are serialized across Harness processe
     const { apply } = await import(moduleUrl)
     const provided = new Map()
     const sessions = { get: () => undefined, store: new Map() }
-    const persistence = { root, stat: async () => undefined, list: async () => [] }
+    const persistence = { config: { root }, stat: async () => undefined, list: async () => [] }
     const ctx = {
       sessions,
       sessionPersistence: persistence,
@@ -2657,7 +2683,7 @@ test('describe does not advertise permanent deletion without a verifiable Sessio
   t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
   const h = harness({
     ...storedTarget(store),
-    root: undefined,
+    persistenceConfig: undefined,
     config: { mode: 'permanent' },
   })
 
@@ -2668,7 +2694,7 @@ test('describe does not advertise permanent deletion without a verifiable Sessio
     canRestore: false,
     canListTrash: false,
     trashCount: 0,
-    canLocate: true,
+    canLocate: false,
     canDeleteChatFiles: false,
   })
 })
@@ -2893,8 +2919,7 @@ test('the Remote methods carry signatures the Gateway can parse', async () => {
 
 test('describe reports a store that cannot locate its artifacts', async () => {
   const store = await makeStore()
-  const h = harness({ ...storedTarget(store), root: undefined })
-  delete h.ctx.sessionPersistence.locate
+  const h = harness({ ...storedTarget(store), persistenceConfig: undefined })
 
   const described = await h.service.describe()
   assert.equal(described.canLocate, false)
@@ -3608,7 +3633,7 @@ test('filesystem session locks serialize two independent Node processes', async 
     const { apply } = await import(moduleUrl)
     const provided = new Map()
     const sessions = { get: () => undefined, store: new Map() }
-    const persistence = { root, stat: async () => undefined, list: async () => [] }
+    const persistence = { config: { root }, stat: async () => undefined, list: async () => [] }
     const ctx = {
       sessions,
       sessionPersistence: persistence,
@@ -3672,7 +3697,7 @@ test('a dead same-host lock owner is reclaimed after process exit', async () => 
     const { apply } = await import(moduleUrl)
     const provided = new Map()
     const sessions = { get: () => undefined, store: new Map() }
-    const persistence = { root, stat: async () => undefined, list: async () => [] }
+    const persistence = { config: { root }, stat: async () => undefined, list: async () => [] }
     const ctx = {
       sessions,
       sessionPersistence: persistence,
@@ -3820,8 +3845,12 @@ test('artifact operations stay on the canonical parent when a project symlink is
   await writeFile(join(outsideSession, 'session.4.jsonl'), 'outside sentinel\\n')
 
   const h = harness({
-    root: store.root,
-    locate: () => ({ kind: 'jsonl', path: join(alias, SESSION_ID, 'session.4.jsonl') }),
+    persistenceConfig: { root: store.root },
+    stat: async () => ({
+      header: { id: SESSION_ID, cwd: store.project },
+      sizeBytes: 10,
+      location: { kind: 'jsonl', path: join(alias, SESSION_ID, 'session.4.jsonl') },
+    }),
   })
   const artifact = await h.service.resolveArtifact({ id: SESSION_ID }, SESSION_ID)
 

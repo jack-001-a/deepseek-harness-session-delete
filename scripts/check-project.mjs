@@ -83,11 +83,11 @@ if (manifest) {
   }
   if (manifest.private === true) addFailure('package.json', 'The published package must not be private.')
   if (manifest.type !== 'module') addFailure('package.json', 'The runtime package must declare type=module.')
-  if (!/^>=\s*22(?:\.|$)/.test(String(manifest.engines?.node ?? ''))) {
-    addFailure('package.json', 'engines.node must require Node.js 22 or newer.')
+  if (manifest.engines?.node !== '^24.22.3 || >=26.13.1') {
+    addFailure('package.json', 'engines.node must match the current DSH runtime: ^24.22.3 || >=26.13.1.')
   }
-  if (typeof manifest.engines?.dsh !== 'string' || !manifest.engines.dsh.trim()) {
-    addFailure('package.json', 'engines.dsh must declare the supported DeepSeek Harness range.')
+  if (manifest.engines?.dsh !== '>=0.3.0-rc.4 <0.4.0') {
+    addFailure('package.json', 'engines.dsh must target the current DSH 0.3 line: >=0.3.0-rc.4 <0.4.0.')
   }
   const repositoryUrl = String(manifest.repository?.url ?? '')
     .replace(/^git\+/, '')
