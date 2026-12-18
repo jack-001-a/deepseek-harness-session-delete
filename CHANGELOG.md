@@ -31,6 +31,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Retry the Windows `EPERM` lock-directory collision when the competing process has already released the path before `lstat`; persistent permission errors still fail closed through the bounded lock timeout.
 - Resolve the root Host SessionController before the plugin's scope-specific injected view, then use active and non-strict Cordis lookups and retry binding at Host readiness and before live disposal so the Web Host's actual AgentRegistry owns AgentHandle capture.
 - Dispose live Agents through their captured public `AgentHandle` and fail closed when a pre-existing Agent has no available owner handle, preserving the Session and artifact instead of leaking its loop, scope or persistence writer.
 - Record actual filesystem-removal attempt counts in bounded audit metadata, including failed permanent deletes, manual purges and retention sweeps; test the full retry count.
