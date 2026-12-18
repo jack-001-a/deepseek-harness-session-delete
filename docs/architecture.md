@@ -29,9 +29,12 @@ resolution constraints described in the module header.
 
 DSH 0.3 can expose different Cordis-injected `AgentRegistry` instances to
 different plugin scopes. The live Agent returned by
-`SessionController.resolveAgent()` is resumed through the registry retained
-by the Session Controller's `ApiSessionAgentController`, not necessarily the
-registry injected directly into this plugin.
+`SessionController.resolveAgent()` is resumed through the registry in the
+Session Controller's Cordis Service context, not necessarily the registry
+injected directly into this plugin. The Service context is available when
+Cordis registers the Service, before its asynchronous `init()` assigns the
+internal `ApiSessionAgentController`; using it lets Session Delete instrument
+the correct registry before the first rename or resume.
 
 The Host therefore observes the Session Controller-owned registry's public
 `create()`, `resume()`, and `createFromData()` methods and retains the exact
