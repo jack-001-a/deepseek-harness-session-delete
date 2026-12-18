@@ -800,6 +800,42 @@ function installAgentHandleTracking(agents, fallbackContext) {
   return tracker
 }
 
+/**
+ * Resolve the AgentRegistry that the current DSH SessionController actually
+ * uses. The plugin's own Cordis inject scope may expose a distinct registry
+ * view/instance, while SessionController owns resume() through its controller
+ * context. Patching the plugin-local registry would miss those AgentHandles.
+ *
+ * This follows the pinned DSH 0.3 SessionController composition: its public
+ * service retains the ApiSessionAgentController, which retains the exact
+ * Context used for resolveAgent()/resume().
+ * @param sessionController - the DSH SessionController service/view.
+ * @returns the controller-owned AgentRegistry, or undefined if unavailable.
+ */
+function resolveSessionControllerAgentRegistry(sessionController) {
+  let controller
+  try {
+    controller = sessionController?.[Symbol.for('cordis.original')] ?? sessionController
+  } catch {
+    controller = sessionController
+  }
+  let agentController
+  try { agentController = controller?.agents } catch { agentController = undefined }
+  let ownerContext
+  try { ownerContext = agentController?.ctx } catch { ownerContext = undefined }
+  if (ownerContext === undefined || ownerContext === null) return undefined
+  let registry
+  try {
+    registry = typeof ownerContext.get === 'function' ? ownerContext.get('agents') : undefined
+  } catch {
+    registry = undefined
+  }
+  if (registry === undefined) {
+    try { registry = ownerContext.agents } catch { registry = undefined }
+  }
+  return registry
+}
+
 function captureOwnerServices(ctx) {
   const services = Object.create(null)
   const names = [
@@ -830,6 +866,11 @@ function captureOwnerServices(ctx) {
     services[name] = value
   }
   try { services.logger = ctx?.logger } catch { services.logger = undefined }
+  // The Host SessionController and this plugin may receive different scoped
+  // AgentRegistry instances. Always observe the registry that owns the
+  // public resume() handles returned by SessionController.resolveAgent().
+  const controllerAgents = resolveSessionControllerAgentRegistry(services.sessionController)
+  if (controllerAgents !== undefined) services.agents = controllerAgents
   services.agentHandleTracker = installAgentHandleTracking(services.agents, ctx)
   services.fileUploadTracker = installFileUploadTracking(services.fileUploads, services.logger)
   services.workspaceFileTracker = installFileSystemTracking(services.fs, services.logger, ctx)
