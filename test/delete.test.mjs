@@ -1016,18 +1016,20 @@ test('live Agent deletion tracks the SessionController-owned AgentRegistry acros
     store: new Map(),
     get(id) { return this.store.get(id) },
   }
-  const sessionController = {
-    // Cordis registers the Service before its async init assigns the
-    // ApiSessionAgentController. Its own context is available immediately.
-    ctx: {
-      get(name) { return name === 'agents' ? controllerRegistry : undefined },
-    },
-  }
+  const sessionController = { agents: undefined }
   h = harness({
     ...storedTarget(store),
     live,
     services: { agents: pluginScopedRegistry, sessionController },
   })
+
+  // Service.init assigns ApiSessionAgentController asynchronously. The hook
+  // must catch that assignment and instrument its exact owner registry.
+  sessionController.agents = {
+    ctx: {
+      get(name) { return name === 'agents' ? controllerRegistry : undefined },
+    },
+  }
 
   // The real DSH SessionController calls agents.resume() and returns only the
   // Agent to its caller. Session Delete must observe the exact handle there.
