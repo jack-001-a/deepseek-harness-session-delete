@@ -177,83 +177,52 @@ it('deletes from the real session menu, then restores through the real Trash man
     await workspace.attachSession(sessionId)
     await scaffold.ctx.sessionController.rename({ sessionId, title: sessionTitle })
 
-    // Read the plugin's captured tracker and compare its registry target with
-    // the target used by SessionController. This diagnoses any Cordis shadow
-    // service view that could bypass the public AgentHandle wrapper.
-    const strictServiceView = scaffold.ctx.get('sessionDelete')
-    let nonStrictServiceView: unknown
-    try { nonStrictServiceView = scaffold.ctx.get('sessionDelete', false) } catch {}
-    let propertyServiceView: unknown
-    try { propertyServiceView = scaffold.ctx.sessionDelete } catch {}
-    const deleteServiceView = (strictServiceView ?? nonStrictServiceView ?? propertyServiceView) as Record<PropertyKey, unknown> | undefined
-    const deleteService = (deleteServiceView?.[Symbol.for('cordis.original')] ?? deleteServiceView) as Record<PropertyKey, unknown> | undefined
-    console.info('[Session Delete E2E] service lookup diagnostic:', JSON.stringify({
-      strictServicePresent: strictServiceView !== undefined && strictServiceView !== null,
-      nonStrictServicePresent: nonStrictServiceView !== undefined && nonStrictServiceView !== null,
-      propertyServicePresent: propertyServiceView !== undefined && propertyServiceView !== null,
-      selectedServicePresent: deleteServiceView !== undefined && deleteServiceView !== null,
-      originalServicePresent: deleteService !== undefined && deleteService !== null,
-      ownerServicesSymbolPresent: deleteService !== undefined && Object.prototype.hasOwnProperty.call(deleteService, Symbol.for('ybbmm.dsh-session-delete.owner-services')),
-      ownSymbols: deleteService === undefined ? [] : Object.getOwnPropertySymbols(deleteService).map(symbol => Symbol.keyFor(symbol) ?? symbol.description ?? 'unknown'),
-    }))
-    const ownerServices = deleteService?.[Symbol.for('ybbmm.dsh-session-delete.owner-services')] as {
-      agents?: unknown
-      agentHandleTracker?: { handles?: Map<string, { agent?: unknown }>; wrapped?: Set<string> }
-      sessionController?: unknown
-      inspectSessionControllerBinding?: () => {
-        rootContextPresent: boolean
-        rootServicePresent: boolean
-        injectedServicePresent: boolean
-        sameController: boolean
-        rootAgentControllerPresent: boolean
-        injectedAgentControllerPresent: boolean
-        rootRegistryPresent: boolean
-        injectedRegistryPresent: boolean
-        boundRegistryPresent: boolean
-        trackerWrapped: string[]
-        getRootContext: () => unknown
-        getRootController: () => unknown
-        getInjectedController: () => unknown
-        getRootRegistry: () => unknown
-        getInjectedRegistry: () => unknown
-        getBoundRegistry: () => unknown
+    // Query the plugin through the real Gateway: Session Delete is registered
+    // in its profile scope and therefore is intentionally absent from root ctx.get().
+    const bindingResponse = await scaffold.hostFetch('/api/sessionDelete/describe', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({
+        type: 'client-request',
+        rpcId: 'session-delete-binding-diagnostics',
+        method: 'sessionDelete/describe',
+        payload: { args: {} },
+      }),
+    })
+    expect(bindingResponse.ok).toBe(true)
+    const bindingEnvelope = await bindingResponse.json() as {
+      result?: {
+        ok?: boolean
+        value?: {
+          bindingDiagnostics?: {
+            rootContextPresent?: boolean
+            rootServicePresent?: boolean
+            injectedServicePresent?: boolean
+            sameController?: boolean
+            rootAgentControllerPresent?: boolean
+            injectedAgentControllerPresent?: boolean
+            rootRegistryPresent?: boolean
+            injectedRegistryPresent?: boolean
+            boundRegistryPresent?: boolean
+            sameRootAndInjectedRegistry?: boolean
+            sameBoundRegistryAsRoot?: boolean
+            sameBoundRegistryAsInjected?: boolean
+            trackerWrapped?: string[]
+            trackedSessionIds?: string[]
+          }
+        }
       }
-      bindSessionControllerAgentRegistry?: () => boolean
-    } | undefined
-    const sessionControllerView = scaffold.ctx.sessionController as unknown as Record<PropertyKey, unknown>
-    const sessionControllerService = (sessionControllerView[Symbol.for('cordis.original')] ?? sessionControllerView) as {
-      ctx?: { get?: (name: string) => unknown; agents?: { ctx?: { get?: (name: string) => unknown; agents?: unknown } } }
-      agents?: { ctx?: { get?: (name: string) => unknown; agents?: unknown } }
     }
-    // ApiSessionAgentController retains the exact Cordis Context it uses for
-    // registry resume(); SessionController.ctx is a traceable service view.
-    const controllerContext = sessionControllerService.agents?.ctx
-    const controllerAgents = controllerContext?.get?.('agents')
-      ?? controllerContext?.agents
-    const unwrap = (value: unknown): unknown => {
-      if (value === null || typeof value !== 'object') return value
-      return (value as Record<PropertyKey, unknown>)[Symbol.for('cordis.original')] ?? value
-    }
-    ownerServices?.bindSessionControllerAgentRegistry?.()
-    const bindingDebug = ownerServices?.inspectSessionControllerBinding?.()
-    const pluginAgentRegistry = unwrap(ownerServices?.agents)
-    const controllerAgentRegistry = unwrap(controllerAgents)
-    console.info('[Session Delete E2E] AgentRegistry binding diagnostic:', JSON.stringify({
-      ...bindingDebug,
-      sameRootContextAsScaffold: bindingDebug?.getRootContext?.() === scaffold.ctx[Symbol.for('cordis.root')],
-      sameRootControllerAsScaffold: unwrap(bindingDebug?.getRootController?.()) === sessionControllerService,
-      sameInjectedControllerAsScaffold: unwrap(bindingDebug?.getInjectedController?.()) === sessionControllerService,
-      sameRootRegistryAsScaffold: unwrap(bindingDebug?.getRootRegistry?.()) === controllerAgentRegistry,
-      sameInjectedRegistryAsScaffold: unwrap(bindingDebug?.getInjectedRegistry?.()) === controllerAgentRegistry,
-      sameBoundRegistryAsScaffold: unwrap(bindingDebug?.getBoundRegistry?.()) === controllerAgentRegistry,
-    }))
-    console.info('[Session Delete E2E] AgentHandle tracker before resolve:', JSON.stringify({
-      wrapped: [...(ownerServices?.agentHandleTracker?.wrapped ?? [])],
-      sameRegistryTarget: pluginAgentRegistry === controllerAgentRegistry,
-      capturedDuringRename: ownerServices?.agentHandleTracker?.handles?.has(sessionId) ?? false,
-    }))
-    expect(pluginAgentRegistry).toBe(controllerAgentRegistry)
-    expect(ownerServices?.agentHandleTracker?.handles?.get(sessionId)?.agent?.id).toBe(sessionId)
+    expect(bindingEnvelope.result?.ok).toBe(true)
+    const bindingDebug = bindingEnvelope.result.value?.bindingDiagnostics
+    console.info('[Session Delete E2E] AgentRegistry binding via Gateway:', JSON.stringify(bindingDebug))
+    expect(bindingDebug?.rootContextPresent).toBe(true)
+    expect(bindingDebug?.rootServicePresent).toBe(true)
+    expect(bindingDebug?.rootRegistryPresent).toBe(true)
+    expect(bindingDebug?.boundRegistryPresent).toBe(true)
+    expect(bindingDebug?.sameBoundRegistryAsRoot).toBe(true)
+    expect(bindingDebug?.trackerWrapped).toContain('resume')
+    expect(bindingDebug?.trackedSessionIds).toContain(sessionId)
 
     // Resolve the cold Session into a live, idle Agent. The Host delete action
     // must release it through the exact public AgentHandle returned by resume().

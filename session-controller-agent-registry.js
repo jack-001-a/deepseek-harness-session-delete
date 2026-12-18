@@ -1,4 +1,41 @@
 /**
+ * Resolve the Cordis root Context from a plugin or shadow Context.
+ *
+ * Cordis service access can hand plugins a scope-specific Context view. In
+ * that case the well-known root symbol is not always exposed on the view.
+ * ReflectService is shared by the Context tree; unwrapping its traceable proxy
+ * gives access to the original service and its root Context.
+ *
+ * @param {unknown} context - a Cordis Context or compatible plugin context.
+ * @returns {unknown} the root Context, or undefined when unavailable.
+ */
+export function resolveCordisRootContext(context) {
+  if (context === null || context === undefined) return undefined
+  const rootSymbol = Symbol.for('cordis.root')
+  const originalSymbol = Symbol.for('cordis.original')
+
+  let root
+  try { root = context[rootSymbol] } catch {}
+  if (root !== undefined && root !== null) return root
+
+  let reflect
+  try { reflect = context.reflect } catch {}
+  if (reflect === undefined || reflect === null) return undefined
+
+  let originalReflect = reflect
+  try { originalReflect = reflect[originalSymbol] ?? reflect } catch {}
+  let reflectContext
+  try { reflectContext = originalReflect.ctx } catch {}
+  if (reflectContext === undefined || reflectContext === null) return undefined
+
+  try {
+    root = reflectContext[rootSymbol]
+    if (root !== undefined && root !== null) return root
+  } catch {}
+  return reflectContext
+}
+
+/**
  * Resolve the AgentRegistry owned by DSH 0.3 SessionController.
  *
  * Cordis can expose a service value while its provider fiber is still

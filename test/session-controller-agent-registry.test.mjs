@@ -7,6 +7,29 @@ import {
   resolveSessionControllerAgentRegistryFromAgentController,
 } from '../session-controller-agent-registry.js'
 
+test('resolves the Cordis root Context from the standard root symbol', () => {
+  const root = { id: 'root' }
+  const scope = { [Symbol.for('cordis.root')]: root }
+  assert.equal(resolveCordisRootContext(scope), root)
+})
+
+test('resolves the Cordis root Context from the original ReflectService when the scope hides it', () => {
+  const root = { id: 'reflect-root' }
+  const originalReflect = { ctx: root }
+  const reflectProxy = {
+    [Symbol.for('cordis.original')]: originalReflect,
+    ctx: { id: 'shadow-context' },
+  }
+  const scope = { reflect: reflectProxy }
+  assert.equal(resolveCordisRootContext(scope), root)
+})
+
+test('returns undefined when neither the root symbol nor ReflectService is available', () => {
+  assert.equal(resolveCordisRootContext(undefined), undefined)
+  assert.equal(resolveCordisRootContext({}), undefined)
+  assert.equal(resolveCordisRootContext({ reflect: {} }), undefined)
+})
+
 test('uses the active AgentRegistry when the strict Cordis lookup succeeds', () => {
   const registry = { id: 'active' }
   const calls = []

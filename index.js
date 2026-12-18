@@ -40,7 +40,7 @@ import {
   prepareAttachmentCleanup,
   releaseAttachmentCleanupPlan,
 } from './attachment-cleanup.js'
-import { resolveCordisService, resolveSessionControllerAgentRegistry, resolveSessionControllerAgentRegistryFromAgentController } from './session-controller-agent-registry.js'
+import { resolveCordisRootContext, resolveCordisService, resolveSessionControllerAgentRegistry, resolveSessionControllerAgentRegistryFromAgentController } from './session-controller-agent-registry.js'
 
 /** Cordis service key of this plugin's service. */
 const SERVICE_KEY = 'sessionDelete'
@@ -916,8 +916,7 @@ function captureOwnerServices(ctx) {
   }
   // The injected SessionController can be a Cordis scope view. Observe both
   // that view and the root Host service, which is the instance Web calls use.
-  let rootContext
-  try { rootContext = ctx?.[Symbol.for('cordis.root')] } catch { rootContext = undefined }
+  const rootContext = resolveCordisRootContext(ctx)
   const rootSessionController = resolveCordisService(rootContext, 'sessionController')
   installSessionControllerAgentControllerHook(rootSessionController, bindAgentRegistry)
   const bindCurrentSessionControllerAgentRegistry = () => {
@@ -946,7 +945,15 @@ function captureOwnerServices(ctx) {
       rootRegistryPresent: resolveSessionControllerAgentRegistryFromAgentController(rootAgentController) !== undefined,
       injectedRegistryPresent: resolveSessionControllerAgentRegistryFromAgentController(injectedAgentController) !== undefined,
       boundRegistryPresent: agentBinding.registry !== undefined && agentBinding.registry !== null,
+      sameRootAndInjectedRegistry: unwrapCordisService(
+        resolveSessionControllerAgentRegistryFromAgentController(rootAgentController),
+      ) === unwrapCordisService(resolveSessionControllerAgentRegistryFromAgentController(injectedAgentController)),
+      sameBoundRegistryAsRoot: unwrapCordisService(agentBinding.registry)
+        === unwrapCordisService(resolveSessionControllerAgentRegistryFromAgentController(rootAgentController)),
+      sameBoundRegistryAsInjected: unwrapCordisService(agentBinding.registry)
+        === unwrapCordisService(resolveSessionControllerAgentRegistryFromAgentController(injectedAgentController)),
       trackerWrapped: [...(agentBinding.tracker?.wrapped ?? [])],
+      trackedSessionIds: [...(agentBinding.tracker?.handles?.keys() ?? [])],
       getRootContext: () => rootContext,
       getRootController: () => rootController,
       getInjectedController: () => injectedController,
@@ -2983,7 +2990,11 @@ class SessionDeleteService {
       // in the trash, and only the disk knows for sure.
       trashCount = (await this.refreshTrash()).length
     }
+    const bindingDiagnostics = process.env.DSH_SESSION_DELETE_DIAGNOSTICS === '1'
+      ? this[OWNER_SERVICES].inspectSessionControllerBinding?.()
+      : undefined
     return {
+      ...(bindingDiagnostics === undefined ? {} : { bindingDiagnostics }),
       // The store can name its artifacts, and the trash the mode needs is
       // derivable: otherwise a deletion could not be performed here at all.
       supported: canLocate && canVerifyStoreRoot && (this.mode === 'permanent' || hasTrash),
