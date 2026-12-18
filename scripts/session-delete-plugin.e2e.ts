@@ -230,12 +230,14 @@ it('deletes from the real session menu, then restores through the real Trash man
     // must release it through the exact public AgentHandle returned by resume().
     const resolved = await scaffold.ctx.sessionController.resolveAgent(sessionId)
     if ('error' in resolved) throw resolved.error
+    const trackedSessionIds = bindingDebug?.trackedSessionIds ?? []
     console.info('[Session Delete E2E] AgentHandle tracker after resolve:', JSON.stringify({
-      captured: ownerServices?.agentHandleTracker?.handles?.has(sessionId) ?? false,
-      trackedIds: [...(ownerServices?.agentHandleTracker?.handles?.keys() ?? [])],
+      captured: trackedSessionIds.includes(sessionId),
+      trackedIds: trackedSessionIds,
       agentId: resolved.agent.id,
-      sameRegistryTarget: pluginAgentRegistry === controllerAgentRegistry,
+      sameRegistryTarget: bindingDebug?.sameBoundRegistryAsRoot === true,
     }))
+    expect(trackedSessionIds).toContain(sessionId)
     expect(scaffold.ctx.agents.get(sessionId)).toBe(resolved.agent)
     expect(scaffold.ctx.sessions.get(sessionId)).toBe(resolved.agent.session)
 
