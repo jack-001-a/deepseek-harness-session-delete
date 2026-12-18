@@ -1269,7 +1269,11 @@ class SessionDeleteService {
         if (statError?.code === 'ENOENT') return undefined
         throw statError
       })
-      if (current === undefined) return false
+      // The competing process may have completed and removed its lock between
+      // our EPERM and this lstat. Treat that narrow race as contention and let
+      // the bounded acquisition loop retry; a persistent permission failure
+      // still reaches the normal lock timeout without mutating any path.
+      if (current === undefined) return true
       if (!current.isDirectory() || current.isSymbolicLink()) {
         throw new SessionDeleteError(
           'session-delete/unsafe-path',
