@@ -7,7 +7,8 @@
  */
 import { fileURLToPath } from 'node:url'
 import { join } from 'node:path'
-import { readFile, stat } from 'node:fs/promises'
+import { tmpdir } from 'node:os'
+import { mkdtemp, readFile, rm, stat, writeFile } from 'node:fs/promises'
 import { chromium, type Browser, type Locator, type Page, type Response } from 'playwright'
 import { expect, it } from 'vitest'
 import {
@@ -156,12 +157,32 @@ async function inspectRemoteResponse(response: Response): Promise<RemoteRpcEvide
 }
 
 it('deletes from the real session menu, then restores through the real Trash manager', async () => {
-  const scaffold = await launchWebScaffold({
+  // Each Web scaffold owns a temporary Session Store. The default sibling
+  // Trash root would otherwise be shared by every scaffold under os.tmpdir(),
+  // including the preceding two-process integration test.
+  const trashSandbox = await mkdtemp(join(tmpdir(), 'dsh-session-delete-real-ui-'))
+  const trashPatchPath = join(trashSandbox, 'trash-root.patch.yml')
+  const trashRoot = join(trashSandbox, '.trash')
+  await writeFile(trashPatchPath, [
+    '- id: ybbmm-dsh-session-delete',
+    '  config:',
+    `    trashRoot: ${JSON.stringify(trashRoot)}`,
+    '',
+  ].join('\\n'))
+  let scaffold: Awaited<ReturnType<typeof launchWebScaffold>> | undefined
+  try {
+    scaffold = await launchWebScaffold({
+      extraOverlayPath: trashPatchPath,
     // extraInstallAnchors only makes a package resolvable; it does not start
     // the bundle. Enable the local package in the actual profile so its Host
     // half is mounted from cordis.patch.yml during the real Web composition.
-    profile: { packages: [{ dir: pluginRoot, enabled: true }] },
-  })
+      profile: { packages: [{ dir: pluginRoot, enabled: true }] },
+    })
+  } catch (error) {
+    await rm(trashSandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+    throw error
+  }
+  if (scaffold === undefined) throw new Error('The real Harness Web scaffold did not start.')
   let browser: Browser | undefined
   let clientEntryId: string | undefined
   let page: Page | undefined
@@ -470,8 +491,12 @@ it('deletes from the real session menu, then restores through the real Trash man
     try {
       await browser?.close()
     } finally {
-      if (clientEntryId !== undefined) scaffold.ctx.loader.remove(clientEntryId)
-      await scaffold.close()
+      try {
+        if (clientEntryId !== undefined) scaffold.ctx.loader.remove(clientEntryId)
+        await scaffold.close()
+      } finally {
+        await rm(trashSandbox, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 })
+      }
     }
   }
 })
