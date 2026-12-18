@@ -188,10 +188,13 @@ it('deletes from the real session menu, then restores through the real Trash man
     } | undefined
     const sessionControllerView = scaffold.ctx.sessionController as unknown as Record<PropertyKey, unknown>
     const sessionControllerService = (sessionControllerView[Symbol.for('cordis.original')] ?? sessionControllerView) as {
-      ctx?: { get?: (name: string) => unknown; agents?: unknown }
+      agents?: { ctx?: { get?: (name: string) => unknown; agents?: unknown } }
     }
-    const controllerAgents = sessionControllerService.ctx?.get?.('agents')
-      ?? sessionControllerService.ctx?.agents
+    // SessionController.ctx is dynamically rebound by Cordis to the caller.
+    // Its ApiSessionAgentController retains the exact owner Context instead.
+    const controllerContext = sessionControllerService.agents?.ctx
+    const controllerAgents = controllerContext?.get?.('agents')
+      ?? controllerContext?.agents
     const unwrap = (value: unknown): unknown => {
       if (value === null || typeof value !== 'object') return value
       return (value as Record<PropertyKey, unknown>)[Symbol.for('cordis.original')] ?? value
