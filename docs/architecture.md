@@ -25,6 +25,29 @@ only; do not add runtime dependencies without checking the local bundle
 resolution constraints described in the module header.
 
 
+## Live Agent ownership
+
+DSH 0.3 can expose different Cordis-injected `AgentRegistry` instances to
+different plugin scopes. The live Agent returned by
+`SessionController.resolveAgent()` is resumed through the registry retained
+by the Session Controller's `ApiSessionAgentController`, not necessarily the
+registry injected directly into this plugin.
+
+The Host therefore observes the Session Controller-owned registry's public
+`create()`, `resume()`, and `createFromData()` methods and retains the exact
+`AgentHandle` returned to that owner. Deletion calls only that handle's
+`dispose()`; it never infers teardown authority from a bare Agent, calls
+private registry detach methods, or treats `agent/disposed` as a teardown
+capability. The injected local registry remains a fallback for Hosts without
+a Session Controller owner.
+
+If the Session Controller's owner context or the exact handle cannot be
+observed, live deletion fails closed before moving the durable artifact. This
+is deliberate: a partial AgentRegistry detach could leave a loop, writer, or
+scoped provider alive while the Session file is moved. The browser may retry
+after the Agent is released or the Host is restarted.
+
+
 ## Audit trail integrity
 
 The trail is also capped at 1 MiB on disk, and each serialized record
