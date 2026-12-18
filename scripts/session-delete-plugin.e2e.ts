@@ -24,7 +24,6 @@ const pluginRoot = process.env.DSH_SESSION_DELETE_ROOT
 if (pluginRoot === undefined || pluginRoot.length === 0) {
   throw new Error('Set DSH_SESSION_DELETE_ROOT to the Session Delete checkout.')
 }
-const pluginManifest = join(pluginRoot, 'package.json')
 const sessionSeed = fileURLToPath(new URL('../../../snapshots/web/seeded-history/session.v3.jsonl', import.meta.url))
 const sessionTitle = 'Session Delete real UI'
 
@@ -158,7 +157,10 @@ async function inspectRemoteResponse(response: Response): Promise<RemoteRpcEvide
 
 it('deletes from the real session menu, then restores through the real Trash manager', async () => {
   const scaffold = await launchWebScaffold({
-    extraInstallAnchors: [pluginManifest],
+    // extraInstallAnchors only makes a package resolvable; it does not start
+    // the bundle. Enable the local package in the actual profile so its Host
+    // half is mounted from cordis.patch.yml during the real Web composition.
+    profile: { packages: [{ dir: pluginRoot, enabled: true }] },
   })
   let browser: Browser | undefined
   let clientEntryId: string | undefined
