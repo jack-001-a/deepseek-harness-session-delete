@@ -6,8 +6,8 @@ regression test for every behavior change.
 
 ## Development setup
 
-- Node.js 22 or newer for the package unit suite. Real Harness 0.3.0-rc.2
-  integration requires Node.js 24.22.3+ (24.x) or 26.13.1+ (26.x), matching
+- Node.js 22 or newer for the package unit suite. Real Harness 0.3.0-rc.2,
+  0.3.0-rc.3 and 0.3.0-rc.4 integration requires Node.js 24.22.3+ (24.x) or 26.13.1+ (26.x), matching
   the upstream Harness engine range.
 - npm (the project uses Node's built-in test runner and has no runtime dependencies).
 - A local DeepSeek Harness checkout is only needed for the optional real
@@ -55,8 +55,9 @@ This is a CSS/DOM layout contract, not a full Harness Desktop/Web end-to-end
 test.
 
 The real Harness Web UI lane is run in CI against pinned
-0.2.3-alpha.2 and 0.3.0-rc.2 checkouts. The two-process persistence matrix also
-covers 0.2.2-rc.4, 0.2.2-rc.5, 0.2.3-alpha.4 and 0.3.0-rc.2. The UI lane
+0.2.3-alpha.2, 0.3.0-rc.2, 0.3.0-rc.3 and 0.3.0-rc.4 checkouts. The two-process
+persistence matrix also covers 0.2.2-rc.4, 0.2.2-rc.5, 0.2.3-alpha.2,
+0.2.3-alpha.4, 0.3.0-rc.2, 0.3.0-rc.3 and 0.3.0-rc.4. The UI lane
 installs this package into a temporary real Profile and drives Chromium
 through the sidebar delete action, the Host confirmation Modal, Trash listing
 and Restore. To run it locally, prepare the matching Harness checkout (install

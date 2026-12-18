@@ -15,7 +15,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 - Prefer the public Harness 0.3 SessionPersistence snapshot location and provider config root; retain guarded 0.2 locator/root compatibility.
 - Register the Session delete action through the structured `contextMenus` service, preserving the legacy Session-menu Slot as a fallback.
-- Extend real Harness integration coverage through 0.3.0-rc.3, including two-process persistence and Web/Chromium UI lanes.
+- Extend real Harness integration coverage through the pinned 0.3.0-rc.4 release, including two-process persistence and Web/Chromium UI lanes.
+- Give each real Harness Web UI matrix lane a version-specific artifact name to avoid cross-version upload collisions.
 - Capture public AgentHandle values from `agents.create`, `resume` and `createFromData`; use the exact owner disposer for live deletion instead of removing Agents through private registry internals.
 
 ### Added
