@@ -4440,6 +4440,33 @@ export function apply(ctx, config = {}) {
     )
   }
   const service = new SessionDeleteService(ctx, config)
+  // Temporary integration diagnostic: emit only scope-presence metadata, never paths or user data.
+  try {
+    const root = ctx?.[Symbol.for('cordis.root')]
+    const rootController = resolveCordisService(root, 'sessionController')
+    const localController = resolveCordisService(ctx, 'sessionController')
+    const rootRegistry = resolveSessionControllerAgentRegistryFromAgentController(
+      unwrapCordisService(rootController)?.agents,
+    )
+    const localRegistry = resolveSessionControllerAgentRegistryFromAgentController(
+      unwrapCordisService(localController)?.agents,
+    )
+    console.info('[Session Delete] apply-scope diagnostic:', JSON.stringify({
+      contextName: ctx?.fiber?.name,
+      rootContextPresent: root !== undefined && root !== null,
+      rootIsSelf: root === ctx,
+      rootControllerPresent: rootController !== undefined && rootController !== null,
+      localControllerPresent: localController !== undefined && localController !== null,
+      sameController: unwrapCordisService(rootController) === unwrapCordisService(localController),
+      rootRegistryPresent: rootRegistry !== undefined && rootRegistry !== null,
+      localRegistryPresent: localRegistry !== undefined && localRegistry !== null,
+      capturedControllerPresent: service[OWNER_SERVICES]?.sessionController !== undefined,
+      capturedRegistryPresent: service[OWNER_SERVICES]?.agents !== undefined,
+      capturedTrackerPresent: service[OWNER_SERVICES]?.agentHandleTracker !== undefined,
+    }))
+  } catch (error) {
+    console.info('[Session Delete] apply-scope diagnostic failed:', String(error))
+  }
   // Bind the service to the calling context the way a Cordis Service does, so
   // the API Gateway reaches it through the same traced proxy.
   Object.defineProperty(service, TRACKER, {

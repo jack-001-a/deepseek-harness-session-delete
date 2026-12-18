@@ -180,8 +180,22 @@ it('deletes from the real session menu, then restores through the real Trash man
     // Read the plugin's captured tracker and compare its registry target with
     // the target used by SessionController. This diagnoses any Cordis shadow
     // service view that could bypass the public AgentHandle wrapper.
-    const deleteServiceView = scaffold.ctx.get('sessionDelete') as unknown as Record<PropertyKey, unknown> | undefined
+    const strictServiceView = scaffold.ctx.get('sessionDelete')
+    let nonStrictServiceView: unknown
+    try { nonStrictServiceView = scaffold.ctx.get('sessionDelete', false) } catch {}
+    let propertyServiceView: unknown
+    try { propertyServiceView = scaffold.ctx.sessionDelete } catch {}
+    const deleteServiceView = (strictServiceView ?? nonStrictServiceView ?? propertyServiceView) as Record<PropertyKey, unknown> | undefined
     const deleteService = (deleteServiceView?.[Symbol.for('cordis.original')] ?? deleteServiceView) as Record<PropertyKey, unknown> | undefined
+    console.info('[Session Delete E2E] service lookup diagnostic:', JSON.stringify({
+      strictServicePresent: strictServiceView !== undefined && strictServiceView !== null,
+      nonStrictServicePresent: nonStrictServiceView !== undefined && nonStrictServiceView !== null,
+      propertyServicePresent: propertyServiceView !== undefined && propertyServiceView !== null,
+      selectedServicePresent: deleteServiceView !== undefined && deleteServiceView !== null,
+      originalServicePresent: deleteService !== undefined && deleteService !== null,
+      ownerServicesSymbolPresent: deleteService !== undefined && Object.prototype.hasOwnProperty.call(deleteService, Symbol.for('ybbmm.dsh-session-delete.owner-services')),
+      ownSymbols: deleteService === undefined ? [] : Object.getOwnPropertySymbols(deleteService).map(symbol => Symbol.keyFor(symbol) ?? symbol.description ?? 'unknown'),
+    }))
     const ownerServices = deleteService?.[Symbol.for('ybbmm.dsh-session-delete.owner-services')] as {
       agents?: unknown
       agentHandleTracker?: { handles?: Map<string, { agent?: unknown }>; wrapped?: Set<string> }
