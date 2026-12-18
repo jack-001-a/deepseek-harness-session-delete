@@ -1017,10 +1017,10 @@ test('live Agent deletion tracks the SessionController-owned AgentRegistry acros
     get(id) { return this.store.get(id) },
   }
   const sessionController = {
-    agents: {
-      ctx: {
-        get(name) { return name === 'agents' ? controllerRegistry : undefined },
-      },
+    // Cordis registers the Service before its async init assigns the
+    // ApiSessionAgentController. Its own context is available immediately.
+    ctx: {
+      get(name) { return name === 'agents' ? controllerRegistry : undefined },
     },
   }
   h = harness({
