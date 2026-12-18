@@ -201,7 +201,10 @@ it('deletes from the real session menu, then restores through the real Trash man
     console.info('[Session Delete E2E] AgentHandle tracker before resolve:', JSON.stringify({
       wrapped: [...(ownerServices?.agentHandleTracker?.wrapped ?? [])],
       sameRegistryTarget: pluginAgentRegistry === controllerAgentRegistry,
+      capturedDuringRename: ownerServices?.agentHandleTracker?.handles?.has(sessionId) ?? false,
     }))
+    expect(pluginAgentRegistry).toBe(controllerAgentRegistry)
+    expect(ownerServices?.agentHandleTracker?.handles?.get(sessionId)?.agent?.id).toBe(sessionId)
 
     // Resolve the cold Session into a live, idle Agent. The Host delete action
     // must release it through the exact public AgentHandle returned by resume().
