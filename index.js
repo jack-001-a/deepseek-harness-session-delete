@@ -40,7 +40,7 @@ import {
   prepareAttachmentCleanup,
   releaseAttachmentCleanupPlan,
 } from './attachment-cleanup.js'
-import { resolveSessionControllerAgentRegistryFromAgentController } from './session-controller-agent-registry.js'
+import { resolveCordisService, resolveSessionControllerAgentRegistry, resolveSessionControllerAgentRegistryFromAgentController } from './session-controller-agent-registry.js'
 
 /** Cordis service key of this plugin's service. */
 const SERVICE_KEY = 'sessionDelete'
@@ -914,15 +914,14 @@ function captureOwnerServices(ctx) {
     agentBinding.registry = registry
     agentBinding.tracker = installAgentHandleTracking(registry, ctx)
   }
-  // Re-resolve after the Host reaches ready: Cordis may expose a registered
-  // dependency before its provider fiber becomes active. The non-strict lookup
-  // in the resolver also covers that initialization window.
+  // The injected SessionController can be a Cordis scope view. Observe both
+  // that view and the root Host service, which is the instance Web calls use.
+  let rootContext
+  try { rootContext = ctx?.[Symbol.for('cordis.root')] } catch { rootContext = undefined }
+  const rootSessionController = resolveCordisService(rootContext, 'sessionController')
+  installSessionControllerAgentControllerHook(rootSessionController, bindAgentRegistry)
   const bindCurrentSessionControllerAgentRegistry = () => {
-    let controller
-    try { controller = unwrapCordisService(services.sessionController) } catch { controller = undefined }
-    let agentController
-    try { agentController = controller?.agents } catch { agentController = undefined }
-    const registry = resolveSessionControllerAgentRegistryFromAgentController(agentController)
+    const registry = resolveSessionControllerAgentRegistry(services.sessionController, rootContext)
     if (registry === undefined || registry === null) return false
     bindAgentRegistry(registry)
     return true
