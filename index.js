@@ -53,6 +53,8 @@ const TRACKER = Symbol.for('cordis.tracker')
 const OWNER_SERVICES = Symbol.for('ybbmm.dsh-session-delete.owner-services')
 /** Captured public AgentHandle owners; private registry removal is not Agent teardown. */
 const AGENT_HANDLE_TRACKER = Symbol.for('ybbmm.dsh-session-delete.agent-handle-tracker')
+/** Hook installed on DSH 0.3 SessionController's async-initialized Agent controller slot. */
+const SESSION_CONTROLLER_AGENT_CONTROLLER_HOOK = Symbol.for('ybbmm.dsh-session-delete.session-controller-agent-controller-hook')
 /** Bounded retries for a removal a closing writer may still be holding open. */
 const REMOVE_ATTEMPTS = 8
 /** First back-off delay; doubled per attempt up to the ceiling. */
@@ -801,33 +803,28 @@ function installAgentHandleTracking(agents, fallbackContext) {
 }
 
 /**
- * Resolve the AgentRegistry that the current DSH SessionController actually
- * uses. The plugin's own Cordis inject scope may expose a distinct registry
- * view/instance, while SessionController owns resume() through its controller
- * context. Patching the plugin-local registry would miss those AgentHandles.
- *
- * The Cordis Service retains the exact Context it passes to
- * ApiSessionAgentController. That Context exists as soon as the Service is
- * registered, before asynchronous Service.init assigns the private agent
- * controller. Prefer it so the registry can be instrumented before the first
- * SessionController operation; retain the controller context as a fallback.
- * @param sessionController - the DSH SessionController service/view.
- * @returns the controller-owned AgentRegistry, or undefined if unavailable.
+ * Unwrap a Cordis-traced Service without reading its caller-rebound ctx view.
+ * @param service - the injected Service view or its underlying instance.
+ * @returns the underlying instance when Cordis exposes it.
  */
-function resolveSessionControllerAgentRegistry(sessionController) {
-  let controller
+function unwrapCordisService(service) {
   try {
-    controller = sessionController?.[Symbol.for('cordis.original')] ?? sessionController
+    return service?.[Symbol.for('cordis.original')] ?? service
   } catch {
-    controller = sessionController
+    return service
   }
+}
+
+/**
+ * Resolve the AgentRegistry used by SessionController's ApiSessionAgentController.
+ * Its ctx is the exact Context passed to the controller; SessionController's
+ * own Service.ctx is a Cordis traceable view and is not a reliable owner scope.
+ * @param agentController - the initialized DSH 0.3 internal agent controller.
+ * @returns its AgentRegistry, or undefined before initialization.
+ */
+function resolveSessionControllerAgentRegistryFromAgentController(agentController) {
   let ownerContext
-  try { ownerContext = controller?.ctx } catch { ownerContext = undefined }
-  if (ownerContext === undefined || ownerContext === null) {
-    let agentController
-    try { agentController = controller?.agents } catch { agentController = undefined }
-    try { ownerContext = agentController?.ctx } catch { ownerContext = undefined }
-  }
+  try { ownerContext = agentController?.ctx } catch { ownerContext = undefined }
   if (ownerContext === undefined || ownerContext === null) return undefined
   let registry
   try {
@@ -839,6 +836,56 @@ function resolveSessionControllerAgentRegistry(sessionController) {
     try { registry = ownerContext.agents } catch { registry = undefined }
   }
   return registry
+}
+
+/**
+ * Observe the private Agent-controller slot at the Service boundary. DSH 0.3
+ * assigns it asynchronously from SessionController's Service.init(), so an
+ * eager read during plugin construction can run too early. An own-property
+ * accessor preserves normal reads/writes and binds the exact AgentRegistry
+ * immediately when Host initialization assigns the controller.
+ * @param sessionController - injected Cordis Service view.
+ * @param onRegistry - callback receiving the exact registry after initialization.
+ * @returns whether the slot is observable.
+ */
+function installSessionControllerAgentControllerHook(sessionController, onRegistry) {
+  const controller = unwrapCordisService(sessionController)
+  if (controller === null || (typeof controller !== 'object' && typeof controller !== 'function')) return false
+  let current
+  try { current = controller.agents } catch { current = undefined }
+  const bind = (agentController) => {
+    const registry = resolveSessionControllerAgentRegistryFromAgentController(agentController)
+    if (registry !== undefined) onRegistry(registry)
+  }
+  bind(current)
+  try {
+    if (controller[SESSION_CONTROLLER_AGENT_CONTROLLER_HOOK]) return true
+  } catch {}
+  let descriptor
+  try { descriptor = Object.getOwnPropertyDescriptor(controller, 'agents') } catch { descriptor = undefined }
+  if (descriptor?.configurable === false) return current !== undefined
+  if (descriptor !== undefined && !('value' in descriptor)) return current !== undefined
+  if (descriptor !== undefined && descriptor.writable === false) return current !== undefined
+  const initial = descriptor?.value ?? current
+  let agentController = initial
+  try {
+    Object.defineProperty(controller, 'agents', {
+      configurable: true,
+      enumerable: descriptor?.enumerable ?? true,
+      get() { return agentController },
+      set(value) {
+        agentController = value
+        bind(value)
+      },
+    })
+    Object.defineProperty(controller, SESSION_CONTROLLER_AGENT_CONTROLLER_HOOK, {
+      configurable: true,
+      value: true,
+    })
+    return true
+  } catch {
+    return current !== undefined
+  }
 }
 
 function captureOwnerServices(ctx) {
@@ -871,12 +918,28 @@ function captureOwnerServices(ctx) {
     services[name] = value
   }
   try { services.logger = ctx?.logger } catch { services.logger = undefined }
-  // The Host SessionController and this plugin may receive different scoped
-  // AgentRegistry instances. Always observe the registry that owns the
-  // public resume() handles returned by SessionController.resolveAgent().
-  const controllerAgents = resolveSessionControllerAgentRegistry(services.sessionController)
-  if (controllerAgents !== undefined) services.agents = controllerAgents
-  services.agentHandleTracker = installAgentHandleTracking(services.agents, ctx)
+  // Keep a live binding because SessionController assigns its ApiSessionAgentController
+  // from asynchronous Service.init(), which may run after this plugin's constructor.
+  const agentBinding = { registry: services.agents, tracker: undefined }
+  Object.defineProperty(services, 'agents', {
+    configurable: false,
+    enumerable: true,
+    get: () => agentBinding.registry,
+  })
+  Object.defineProperty(services, 'agentHandleTracker', {
+    configurable: false,
+    enumerable: true,
+    get: () => agentBinding.tracker,
+  })
+  const bindAgentRegistry = (registry) => {
+    if (registry === undefined || registry === null) return
+    agentBinding.registry = registry
+    agentBinding.tracker = installAgentHandleTracking(registry, ctx)
+  }
+  // The injected AgentRegistry is only a fallback. Capture the registry from
+  // ApiSessionAgentController as soon as DSH finishes assigning that owner.
+  bindAgentRegistry(services.agents)
+  installSessionControllerAgentControllerHook(services.sessionController, bindAgentRegistry)
   services.fileUploadTracker = installFileUploadTracking(services.fileUploads, services.logger)
   services.workspaceFileTracker = installFileSystemTracking(services.fs, services.logger, ctx)
   for (const name of ['waterfall', 'parallel', 'emit']) {
