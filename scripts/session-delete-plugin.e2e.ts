@@ -188,12 +188,12 @@ it('deletes from the real session menu, then restores through the real Trash man
     } | undefined
     const sessionControllerView = scaffold.ctx.sessionController as unknown as Record<PropertyKey, unknown>
     const sessionControllerService = (sessionControllerView[Symbol.for('cordis.original')] ?? sessionControllerView) as {
-      ctx?: { get?: (name: string) => unknown; agents?: unknown }
+      ctx?: { get?: (name: string) => unknown; agents?: { ctx?: { get?: (name: string) => unknown; agents?: unknown } } }
       agents?: { ctx?: { get?: (name: string) => unknown; agents?: unknown } }
     }
-    // The Cordis Service retains the owner Context directly. It is also the
-    // exact Context later passed into ApiSessionAgentController during init.
-    const controllerContext = sessionControllerService.ctx ?? sessionControllerService.agents?.ctx
+    // ApiSessionAgentController retains the exact Cordis Context it uses for
+    // registry resume(); SessionController.ctx is a traceable service view.
+    const controllerContext = sessionControllerService.agents?.ctx
     const controllerAgents = controllerContext?.get?.('agents')
       ?? controllerContext?.agents
     const unwrap = (value: unknown): unknown => {
