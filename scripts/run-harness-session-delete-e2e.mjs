@@ -47,6 +47,9 @@ function withTimeout(promise, label, timeoutMs = 45_000) {
 }
 
 const root = await mkdtemp(join(tmpdir(), 'dsh-session-delete-two-process-'))
+// The plugin's default Trash is a sibling of the Session Store. Keep this
+// process test isolated from other temporary stores that share os.tmpdir().
+const trashRoot = join(tmpdir(), basename(root) + '.trash')
 const workerPath = fileURLToPath(new URL('./fixtures/harness-session-holder.mjs', import.meta.url))
 const manifest = {
   schemaVersion: 1,
@@ -108,7 +111,7 @@ try {
     name: 'session-delete-native-lease-e2e',
     inject: ['sessionPersistence'],
     apply: applySessionDelete,
-  }, {})
+  }, { trashRoot })
   trace('parent Cordis context and JSONL provider ready')
   const service = context.get('sessionDelete')
   const persistence = context.sessionPersistence
@@ -260,6 +263,7 @@ try {
     manifest.status = 'FAIL'
   }
   await rm(root, { recursive: true, force: true })
+  await rm(trashRoot, { recursive: true, force: true })
   await mkdir(dirname(manifestPath), { recursive: true })
   await writeFile(manifestPath, JSON.stringify(manifest, null, 2) + '\n')
 }
