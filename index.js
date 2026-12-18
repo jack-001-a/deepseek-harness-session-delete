@@ -927,6 +927,34 @@ function captureOwnerServices(ctx) {
     return true
   }
   services.bindSessionControllerAgentRegistry = bindCurrentSessionControllerAgentRegistry
+  services.inspectSessionControllerBinding = () => {
+    let injectedController
+    try { injectedController = unwrapCordisService(services.sessionController) } catch { injectedController = undefined }
+    let rootController
+    try { rootController = unwrapCordisService(resolveCordisService(rootContext, 'sessionController')) } catch { rootController = undefined }
+    let injectedAgentController
+    let rootAgentController
+    try { injectedAgentController = injectedController?.agents } catch {}
+    try { rootAgentController = rootController?.agents } catch {}
+    return {
+      rootContextPresent: rootContext !== undefined && rootContext !== null,
+      rootServicePresent: rootController !== undefined && rootController !== null,
+      injectedServicePresent: injectedController !== undefined && injectedController !== null,
+      sameController: rootController === injectedController,
+      rootAgentControllerPresent: rootAgentController !== undefined && rootAgentController !== null,
+      injectedAgentControllerPresent: injectedAgentController !== undefined && injectedAgentController !== null,
+      rootRegistryPresent: resolveSessionControllerAgentRegistryFromAgentController(rootAgentController) !== undefined,
+      injectedRegistryPresent: resolveSessionControllerAgentRegistryFromAgentController(injectedAgentController) !== undefined,
+      boundRegistryPresent: agentBinding.registry !== undefined && agentBinding.registry !== null,
+      trackerWrapped: [...(agentBinding.tracker?.wrapped ?? [])],
+      getRootContext: () => rootContext,
+      getRootController: () => rootController,
+      getInjectedController: () => injectedController,
+      getRootRegistry: () => resolveSessionControllerAgentRegistryFromAgentController(rootAgentController),
+      getInjectedRegistry: () => resolveSessionControllerAgentRegistryFromAgentController(injectedAgentController),
+      getBoundRegistry: () => agentBinding.registry,
+    }
+  }
   // The injected AgentRegistry is only a fallback. Capture the registry from
   // ApiSessionAgentController as soon as DSH finishes assigning that owner.
   bindAgentRegistry(services.agents)
