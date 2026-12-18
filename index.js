@@ -3010,10 +3010,13 @@ class SessionDeleteService {
       canListTrash: hasTrash,
       trashCount,
       canLocate,
-      // The option is shown only when upload interception, Session-wide
-      // exclusive reference inventory, and the shipped local provider are all
-      // available. A per-request preflight may still refuse ambiguous state.
-      canDeleteChatFiles: typeof this[OWNER_SERVICES].attachments?.root === 'string'
+      // File cleanup requires a complete inventory across every stored Session.
+      // Any existing Trash entry makes that inventory ambiguous, so do not
+      // advertise the checkbox while recoverable conversations remain there.
+      // The delete path repeats this check under the operation lock to cover
+      // another process adding an entry after describe() returns.
+      canDeleteChatFiles: trashCount === 0
+        && typeof this[OWNER_SERVICES].attachments?.root === 'string'
         && typeof this[OWNER_SERVICES].attachments?.imageHostPath === 'function'
         && typeof this[OWNER_SERVICES].attachments?.fileHostPath === 'function'
         && this[OWNER_SERVICES].fileUploadTracker?.installed === 3
