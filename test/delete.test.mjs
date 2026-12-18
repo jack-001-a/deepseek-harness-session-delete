@@ -751,8 +751,9 @@ test('stored deletion remains successful and audited as partial when the removal
 })
 
 test('busy session: refuses before any mutation and names the work', async () => {
+  const unusedStore = join(tmpdir(), 'never-touched')
   const h = harness({
-    ...storedTarget(join(tmpdir(), 'never-touched')),
+    ...storedTarget({ root: unusedStore, dir: join(unusedStore, 'project') }),
     activity: [{ kind: 'turn' }, { kind: 'jobs' }],
   })
   await assert.rejects(h.service.delete(SESSION_ID), (error) => {
@@ -2145,7 +2146,7 @@ test('restore refuses to use a trash manifest when the store root is unavailable
     config: { trashRoot: store.trashRoot },
   })
   const deleted = await h.service.delete(SESSION_ID)
-  h.ctx.sessionPersistence.root = undefined
+  h.ctx.sessionPersistence.config.root = undefined
 
   await assert.rejects(h.service.restore(SESSION_ID), (error) => {
     assert.equal(error.code, 'session-delete/unsafe-path')
