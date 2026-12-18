@@ -4451,7 +4451,7 @@ export function apply(ctx, config = {}) {
     const localRegistry = resolveSessionControllerAgentRegistryFromAgentController(
       unwrapCordisService(localController)?.agents,
     )
-    console.info('[Session Delete] apply-scope diagnostic:', JSON.stringify({
+    console.error('[Session Delete] apply-scope diagnostic:', JSON.stringify({
       contextName: ctx?.fiber?.name,
       rootContextPresent: root !== undefined && root !== null,
       rootIsSelf: root === ctx,
@@ -4465,7 +4465,7 @@ export function apply(ctx, config = {}) {
       capturedTrackerPresent: service[OWNER_SERVICES]?.agentHandleTracker !== undefined,
     }))
   } catch (error) {
-    console.info('[Session Delete] apply-scope diagnostic failed:', String(error))
+    console.error('[Session Delete] apply-scope diagnostic failed:', String(error))
   }
   // Bind the service to the calling context the way a Cordis Service does, so
   // the API Gateway reaches it through the same traced proxy.
