@@ -4440,8 +4440,9 @@ export function apply(ctx, config = {}) {
     )
   }
   const service = new SessionDeleteService(ctx, config)
-  // Temporary integration diagnostic: emit only scope-presence metadata, never paths or user data.
-  try {
+  // Opt-in scope diagnostics for the real Harness Web UI integration job only.
+  if (process.env.DSH_SESSION_DELETE_DIAGNOSTICS === '1') {
+    try {
     const root = ctx?.[Symbol.for('cordis.root')]
     const rootController = resolveCordisService(root, 'sessionController')
     const localController = resolveCordisService(ctx, 'sessionController')
@@ -4464,8 +4465,9 @@ export function apply(ctx, config = {}) {
       capturedRegistryPresent: service[OWNER_SERVICES]?.agents !== undefined,
       capturedTrackerPresent: service[OWNER_SERVICES]?.agentHandleTracker !== undefined,
     }))
-  } catch (error) {
-    console.error('[Session Delete] apply-scope diagnostic failed:', String(error))
+    } catch (error) {
+      console.error('[Session Delete] apply-scope diagnostic failed:', String(error))
+    }
   }
   // Bind the service to the calling context the way a Cordis Service does, so
   // the API Gateway reaches it through the same traced proxy.

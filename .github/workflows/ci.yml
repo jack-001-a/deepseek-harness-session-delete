@@ -188,6 +188,7 @@ jobs:
       - name: Exercise Session Delete in the real Harness Web UI
         env:
           DSH_HARNESS_ROOT: ${{ github.workspace }}/deepseek-harness
+          DSH_SESSION_DELETE_DIAGNOSTICS: '1'
         run: node scripts/run-harness-session-delete-ui-e2e.mjs
 
       - name: Upload real Harness Web UI failure screenshot
