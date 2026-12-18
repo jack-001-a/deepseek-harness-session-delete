@@ -987,6 +987,66 @@ test('live Agent deletion uses the captured public AgentHandle disposer', async 
   await assert.rejects(stat(store.log), (error) => error.code === 'ENOENT')
 })
 
+test('live Agent deletion tracks the SessionController-owned AgentRegistry across Cordis inject scopes', async () => {
+  const store = await makeStore()
+  const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: store.dir } }
+  const agent = { id: SESSION_ID, session: live, status: 'idle' }
+  const disposals = []
+  let h
+  let onAgentDisposed
+  const controllerRegistry = {
+    ctx: { on: (event, callback) => { if (event === 'agent/disposed') onAgentDisposed = callback } },
+    store: new Map([[SESSION_ID, agent]]),
+    get(id) { return this.store.get(id) },
+    async resume() {
+      return {
+        agent,
+        dispose: async () => {
+          disposals.push(agent.id)
+          controllerRegistry.store.delete(agent.id)
+          h.ctx.sessions.store.get(agent.id)?.detach?.()
+          onAgentDisposed?.({ agent })
+        },
+      }
+    },
+  }
+  // The plugin's own injected scope is not the registry that the Host
+  // SessionController uses when it resumes a cold Session.
+  const pluginScopedRegistry = {
+    store: new Map(),
+    get(id) { return this.store.get(id) },
+  }
+  const sessionController = {
+    agents: {
+      ctx: {
+        get(name) { return name === 'agents' ? controllerRegistry : undefined },
+      },
+    },
+  }
+  h = harness({
+    ...storedTarget(store),
+    live,
+    services: { agents: pluginScopedRegistry, sessionController },
+  })
+
+  // The real DSH SessionController calls agents.resume() and returns only the
+  // Agent to its caller. Session Delete must observe the exact handle there.
+  await controllerRegistry.resume()
+  const tracker = controllerRegistry[Symbol.for('ybbmm.dsh-session-delete.agent-handle-tracker')]
+  assert.ok(tracker?.handles.get(SESSION_ID), 'the controller-owned handle must be captured')
+  assert.equal(tracker.wrapped.has('resume'), true)
+
+  const outcome = await h.service.delete(SESSION_ID)
+
+  assert.equal(outcome.wasLive, true)
+  assert.deepEqual(disposals, [SESSION_ID])
+  assert.equal(controllerRegistry.get(SESSION_ID), undefined)
+  assert.equal(h.ctx.sessions.get(SESSION_ID), undefined)
+  assert.deepEqual(h.calls.flushed, [], 'AgentHandle.dispose owns the final flush and close')
+  assert.deepEqual(h.calls.detached, [SESSION_ID])
+  await assert.rejects(stat(store.log), (error) => error.code === 'ENOENT')
+})
+
 test('live Agent without a captured owner handle fails closed before moving its artifact', async () => {
   const store = await makeStore()
   const live = { id: SESSION_ID, header: { id: SESSION_ID, cwd: store.dir } }
