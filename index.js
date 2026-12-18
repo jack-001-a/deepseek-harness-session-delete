@@ -2101,30 +2101,32 @@ class SessionDeleteService {
    *    that directory to sit exactly one level below a project directory of
    *    the store root, which is the layout the store itself documents.
    *
-   * The root comes from the store (`sessionPersistence.root`), never from the
+   * The root comes from the store (`sessionPersistence.config.root`), never from the
    * located path: a root derived from the located path would define both
    * sides of the containment check and make it vacuous.
    * @param header - the stored session header.
    * @param sessionId - durable Session identity, for diagnostics.
    * @returns the removal target, or undefined when the store names no artifact.
    */
-  async resolveArtifact(header, sessionId) {
+  async resolveArtifact(_header, sessionId) {
     const persistence = this[OWNER_SERVICES].sessionPersistence
     let snapshot
 
-    // Harness 0.3 exposes the selected physical artifact through the public
-    // SessionPersistence snapshot. Older 0.2 providers expose the equivalent
-    // information through their legacy locate() method.
-    if (typeof persistence?.stat === 'function') {
-      try {
-        snapshot = await persistence.stat(sessionId)
-      } catch (error) {
-        throw new SessionDeleteError(
-          'session-delete/unreadable',
-          `sessionDelete: the Host could not inspect session "${sessionId}" before deletion; nothing was removed`,
-          { sessionId, reason: 'stat-failed', causeName: error?.name },
-        )
-      }
+    if (typeof persistence?.stat !== 'function') {
+      throw new SessionDeleteError(
+        'session-delete/unsupported-store',
+        'sessionDelete: this Host does not expose the required DSH 0.3 SessionPersistence stat() API',
+        { sessionId, reason: 'missing-stat' },
+      )
+    }
+    try {
+      snapshot = await persistence.stat(sessionId)
+    } catch (error) {
+      throw new SessionDeleteError(
+        'session-delete/unreadable',
+        `sessionDelete: the Host could not inspect session "${sessionId}" before deletion; nothing was removed`,
+        { sessionId, reason: 'stat-failed', causeName: error?.name },
+      )
     }
 
     if (
@@ -2138,12 +2140,7 @@ class SessionDeleteService {
       )
     }
 
-    let location = snapshot?.location
-    if ((location === undefined || location === null) && typeof persistence?.locate === 'function') {
-      // Compatibility with Harness 0.2: locate() is a legacy provider method
-      // and is deliberately not used when the public snapshot has a location.
-      location = persistence.locate.call(persistence, header)
-    }
+    const location = snapshot?.location
 
     if (location === undefined || location === null) {
       // A 0.3 JSONL snapshot without location is an unmaterialized pending
@@ -2273,19 +2270,15 @@ class SessionDeleteService {
   /**
    * The session store's own root directory, when it exposes one.
    *
-   * Harness 0.3 keeps the provider root behind its public config, so prefer
-   * `sessionPersistence.config.root`. Harness 0.2 exposed `root` directly;
-   * retain that read-only fallback for older installations.
+   * DSH 0.3 exposes the trusted provider root through the public
+   * `sessionPersistence.config.root` field.
    * @returns the absolute store root, or undefined when the store exposes none.
    */
   storeRoot() {
     const persistence = this[OWNER_SERVICES].sessionPersistence
     let exposed
     try {
-      const configured = persistence?.config?.root
-      exposed = typeof configured === 'string' && configured.length > 0
-        ? configured
-        : persistence?.root
+      exposed = persistence?.config?.root
     } catch {
       return undefined
     }
@@ -2839,8 +2832,7 @@ class SessionDeleteService {
    */
   async describe() {
     const persistence = this[OWNER_SERVICES].sessionPersistence
-    const canLocate = typeof persistence?.locate === 'function' ||
-      (typeof persistence?.stat === 'function' && this.storeRoot() !== undefined)
+    const canLocate = typeof persistence?.stat === 'function' && this.storeRoot() !== undefined
     const canVerifyStoreRoot = await this.hasVerifiableStoreRoot()
     // A custom Trash root is usable only if its canonical location is outside
     // the Session Store and its final component is not a symlink.

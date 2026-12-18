@@ -859,28 +859,6 @@ window.__ModuleLoader__.load({
 .dshSessionDelete_button--outline {
   background: 0 0;
 }
-.dshSessionDelete_menuItem {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  width: 100%;
-  border: none;
-  background: 0 0;
-  color: var(--dsw-alias-label-primary);
-  font-family: var(--dsw-font-family);
-  font-size: 13px;
-  line-height: 20px;
-  text-align: left;
-  padding: 6px 8px;
-  border-radius: var(--dsw-radius-xs);
-  cursor: pointer;
-}
-.dshSessionDelete_menuItem:hover {
-  background: var(--dsw-alias-interactive-bg-hover);
-}
-.dshSessionDelete_menuItem[data-danger="true"] {
-  color: var(--dsw-alias-state-error-primary);
-}
 `
     const cssTagId = `${PLUGIN}/session-delete.css`
     if (typeof document !== 'undefined' && document.querySelector(`style[data-plugin-css=${JSON.stringify(cssTagId)}]`) === null) {
@@ -971,32 +949,6 @@ window.__ModuleLoader__.load({
     }
 
     /**
-     * A plain menu row with the host MenuItemButton's contract.
-     *
-     * The host row draws a separator and a shortcut hint out of the menu's
-     * own chrome; without the host there is no chrome to draw them into, so
-     * only the accessible parts are kept.
-     * @param props - the menu row props.
-     * @returns the menu row element.
-     */
-    function PlainMenuItemButton({ children, shortcut, icon, disabled, danger, separatorBefore, onSelect }) {
-      return h(
-        'button',
-        {
-          type: 'button',
-          role: 'menuitem',
-          disabled: disabled === true,
-          'aria-disabled': disabled === true ? 'true' : undefined,
-          'data-danger': danger === true ? 'true' : undefined,
-          className: 'dshSessionDelete_menuItem',
-          onClick: onSelect,
-        },
-        icon,
-        children,
-      )
-    }
-
-    /**
      * A plain stand-in for the host Tooltip.
      *
      * The wrapped control already carries the accessible name, so dropping
@@ -1049,7 +1001,6 @@ window.__ModuleLoader__.load({
       const host = primitives ?? {}
       return {
         Button: isComponent(host.Button) ? host.Button : PlainButton,
-        MenuItemButton: isComponent(host.MenuItemButton) ? host.MenuItemButton : PlainMenuItemButton,
         Tooltip: isComponent(host.Tooltip) ? host.Tooltip : PlainTooltip,
         TrashIcon: isComponent(host.IconTrashOutlineRegular) ? host.IconTrashOutlineRegular : PlainTrashIcon,
         Modal: isComponent(host.Modal) ? host.Modal : undefined,
@@ -1353,24 +1304,6 @@ window.__ModuleLoader__.load({
         }
       }
       console.warn(`${LOG_PREFIX} ${text}`)
-    }
-
-    /** The "..." menu row: ask for the confirmation. */
-    function DeleteSessionMenuItem({ sessionId, displayTitle, useMenuOpenState, requestDelete, t }) {
-      const [, setMenuOpen] = useMenuOpenState()
-      return h(
-        adapter.MenuItemButton,
-        {
-          danger: true,
-          separatorBefore: true,
-          icon: h(adapter.TrashIcon, { size: 14 }),
-          onSelect: () => {
-            setMenuOpen(false)
-            requestDelete(sessionId, displayTitle)
-          },
-        },
-        t('menu.delete'),
-      )
     }
 
     /** The hover button: ask for the confirmation. */
@@ -2666,7 +2599,9 @@ window.__ModuleLoader__.load({
           })
 
           const contextMenus = optionalService(ctx, 'contextMenus')
-          if (typeof contextMenus?.register === 'function') {
+          if (typeof contextMenus?.register !== 'function') {
+            logWarning(ctx, 'The required DSH 0.3 contextMenus service is unavailable; the Session menu action was not registered.')
+          } else {
             ctx.effect(() => contextMenus.register({
               id: 'ybbmm.dsh-session-delete',
               target: 'session',
@@ -2690,21 +2625,6 @@ window.__ModuleLoader__.load({
               yield ctx.slots.register(
                 { name: 'contextMenu.icon', key: `${PLUGIN}.delete` },
                 adapter.TrashIcon,
-              )
-            })
-          } else {
-            // Compatibility fallback for Hosts that still expose only the
-            // legacy React Session-menu Slot.
-            ctx.slots.inject('sidebar.workspaces.session.menu.item', function* () {
-              yield ctx.slots.register(
-                {
-                  name: 'sidebar.workspaces.session.menu.item',
-                  id: 'ybbmm.dsh-session-delete',
-                  order: 500,
-                  locale: NS,
-                  inject: actionInjected,
-                },
-                DeleteSessionMenuItem,
               )
             })
           }

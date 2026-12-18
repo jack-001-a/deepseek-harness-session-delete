@@ -218,9 +218,8 @@ exclusion from this change.
 ### Two-process compatibility tests
 
 CI runs the plugin and the real Harness JSONL persistence provider in two
-independent Node processes sharing one store (Linux, Node 24), against pinned
-Harness **0.2.2-rc.4**, **0.2.2-rc.5**, **0.2.3-alpha.2**, **0.2.3-alpha.4**,
-**0.3.0-rc.2**, **0.3.0-rc.3** and **0.3.0-rc.4**.
+independent Node processes sharing one store (Linux, Node 24), against the
+pinned current DSH **0.3.0-rc.4** release.
 The tests verify that a peer-held
 native write lease blocks deletion without damaging the session, that deletion
 succeeds after the peer releases the lease while moving `session.lock` with
@@ -413,46 +412,37 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
 
 ## Compatibility
 
-- A historical Desktop/Web UI verification was performed against DeepSeek
-  Harness **0.2.1-rc.2** (Windows, Chinese and English UI). The current minimum
-  supported version is **0.2.2-rc.4**, the first pinned release in this
-  compatibility matrix with the structured Session context-menu package.
-  The two-process persistence matrix covers **0.2.2-rc.4**, **0.2.2-rc.5**,
-  **0.2.3-alpha.2**, **0.2.3-alpha.4**, **0.3.0-rc.2**, **0.3.0-rc.3** and **0.3.0-rc.4**.
-  The real Harness Web/Chromium lane runs against **0.2.3-alpha.2**,
-  **0.3.0-rc.2**, **0.3.0-rc.3** and **0.3.0-rc.4**. These
-  are integration gates, not Desktop packaging certification for every version.
+- This package targets the current DeepSeek Harness **0.3** line only. The
+  minimum supported release is **0.3.0-rc.4**, pinned in CI to upstream commit
+  `22a53e17f6b4c38096bfa655da76c46f2f9887b3`. DSH 0.2 and earlier are not
+  supported or tested.
 - The package declares
-  `engines.dsh: >=0.2.2-rc.4 <0.3.0 || >=0.3.0-rc.2 <0.4.0`. Treat this as
-  the supported range, not a claim that every prerelease was manually tested.
-  Harness **0.3.0-rc.2**, **0.3.0-rc.3** and **0.3.0-rc.4** require Node.js **24.22.3+** in the 24.x line or
-  **26.13.1+** in the 26.x line.
+  `engines.dsh: >=0.3.0-rc.4 <0.4.0` and
+  `engines.node: ^24.22.3 || >=26.13.1`, matching the upstream DSH runtime.
 - **No additional npm runtime dependencies.** The Host bundle uses Node
   built-ins; the browser integration uses the Harness-injected primitives and
   structured context-menu service.
-- It deliberately builds on a few host internals: the session store and
-  persistence services, the workspace registry (including `attachSession` and
-  the pin/archive sets, which is how a restore puts a conversation back), the
-  API session controller's list state (for the `api-session/added` summary),
-  the storage-domain projection cache, and the API Gateway's runtime *SRC*
-  dispatch for services that carry a `typertRemote` binding plus Remote method
-  markers. A host release that reshapes those may need a plugin update — pin
-  your host version if you depend on this. Each of those is read defensively:
-  a missing one degrades the restore to the older files-only behaviour and is
-  reported, never thrown.
-- The browser half loads the host's UI primitives defensively. If a future
-  host build drops `@deepseek-ai/dsh-client-ui-primitives`, the action still
-  works with plain elements instead of breaking the sidebar.
+- It deliberately builds on a few Host APIs: SessionPersistence, the workspace
+  registry (including `attachSession` and the pin/archive sets), the API
+  session controller's list state, the storage-domain projection cache, and
+  the API Gateway's runtime *SRC* dispatch for services that carry a
+  `typertRemote` binding plus Remote method markers. A Host release that
+  reshapes those may need a plugin update — pin your Host version if you
+  depend on this. Optional accounting integrations degrade safely and are
+  reported rather than thrown.
+- The browser half loads UI primitives defensively. If a future Host build
+  drops `@deepseek-ai/dsh-client-ui-primitives`, non-modal actions still use
+  accessible plain elements rather than breaking the sidebar.
 - **Persistence backend support is intentionally narrow.** Deletion requires
-  a verifiable per-Session location and store root. Harness 0.3 uses the public
-  `stat(sessionId).location` snapshot and `config.root`; Harness 0.2 falls
-  back to the legacy `locate()` and exposed `root`. On handle-based Hosts,
-  only the shipped JSONL artifact layout is verified against the native write
-  lease; other handle-backed layouts fail closed. The upstream SQLite provider
-  stores multiple Sessions in one shared
-  `.segments/sessions.sqlite` database and exposes no per-Session deletion or
-  retention API, so this plugin intentionally disables deletion for SQLite
-  stores rather than unlinking a shared database. See the upstream
+  the DSH 0.3 public `stat(sessionId).location` snapshot and
+  `sessionPersistence.config.root`; there is no fallback to the removed 0.2
+  `locate()` or top-level `root` APIs. On handle-based Hosts, only the
+  shipped JSONL artifact layout is verified against the native write lease;
+  other handle-backed layouts fail closed. The upstream SQLite provider stores
+  multiple Sessions in one shared `.segments/sessions.sqlite` database and
+  exposes no per-Session deletion or retention API, so this plugin
+  intentionally disables deletion for SQLite stores rather than unlinking a
+  shared database. See the upstream
   [SQLite provider limitations](https://github.com/deepseek-ai/deepseek-harness/blob/master/packages/session/session-persistence-sqlite/README.md#known-limitations-and-deferred-work).
 
 ## How it works
@@ -460,10 +450,9 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
 - **Host half** (`index.js`) registers a `sessionDelete` service with a
   `typertRemote` binding and a hand-written Remote method marker, which makes
   the endpoints reachable through the Gateway without generated Typert
-  artifacts. On Harness 0.3 the artifact comes from the public
+  artifacts. The artifact comes exclusively from the supported DSH 0.3 public
   `sessionPersistence.stat(sessionId).location` snapshot and the trusted root
-  from `sessionPersistence.config.root`; 0.2 retains a guarded fallback to
-  `locate()` and the exposed `root`. Both paths undergo the same canonical
+  from `sessionPersistence.config.root`. Both values undergo canonical
   containment and symlink checks.
   On current handle-based Hosts, only the shipped JSONL layout is verified
   against the native write lease; unverified handle-backed layouts fail closed
@@ -480,8 +469,8 @@ Restart the Harness if your profile does not hot-reload plugin bundles.
 - **Browser half** (`client.js`) registers the delete action with the
   structured `contextMenus` service, contributes its row-hover button through
   `sidebar.workspaces.session.row.action`, and renders the confirmation in
-  `shell.overlay`. It retains the legacy Session-menu Slot as a fallback for
-  Hosts without the structured service. Endpoints are called over the shared
+  `shell.overlay`. The structured `contextMenus` service is required for the
+  Session menu action; the obsolete React Session-menu Slot is not used. Endpoints are called over the shared
   connection RPC. The dialog is keyed by the
   Session it deletes, so one request's in-flight/error/success state never
   leaks into the next. After a restore it asks the session catalog for a
