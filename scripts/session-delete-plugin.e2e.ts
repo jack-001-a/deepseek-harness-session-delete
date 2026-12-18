@@ -392,9 +392,11 @@ it('deletes from the real session menu, then restores through the real Trash man
     await expectVisible(trashPage)
     const trashRow = trashPage.getByRole('listitem').filter({ hasText: sessionTitle })
     await expectVisible(trashRow)
+    await expectCount(trashPage.getByRole('listitem'), 1, 15_000)
     stage = 'restoring the trashed conversation'
     await trashRow.getByRole('button', { name: 'Restore', exact: true }).click()
     await expectCount(trashRow, 0, 15_000)
+    await expectCount(trashPage.getByRole('listitem'), 0, 15_000)
     await expect.poll(async () => {
       const stored = await scaffold.ctx.sessionPersistence.stat(sessionId)
       return stored?.header?.id
