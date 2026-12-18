@@ -806,9 +806,11 @@ function installAgentHandleTracking(agents, fallbackContext) {
  * view/instance, while SessionController owns resume() through its controller
  * context. Patching the plugin-local registry would miss those AgentHandles.
  *
- * This follows the pinned DSH 0.3 SessionController composition: its public
- * service retains the ApiSessionAgentController, which retains the exact
- * Context used for resolveAgent()/resume().
+ * The Cordis Service retains the exact Context it passes to
+ * ApiSessionAgentController. That Context exists as soon as the Service is
+ * registered, before asynchronous Service.init assigns the private agent
+ * controller. Prefer it so the registry can be instrumented before the first
+ * SessionController operation; retain the controller context as a fallback.
  * @param sessionController - the DSH SessionController service/view.
  * @returns the controller-owned AgentRegistry, or undefined if unavailable.
  */
@@ -819,10 +821,13 @@ function resolveSessionControllerAgentRegistry(sessionController) {
   } catch {
     controller = sessionController
   }
-  let agentController
-  try { agentController = controller?.agents } catch { agentController = undefined }
   let ownerContext
-  try { ownerContext = agentController?.ctx } catch { ownerContext = undefined }
+  try { ownerContext = controller?.ctx } catch { ownerContext = undefined }
+  if (ownerContext === undefined || ownerContext === null) {
+    let agentController
+    try { agentController = controller?.agents } catch { agentController = undefined }
+    try { ownerContext = agentController?.ctx } catch { ownerContext = undefined }
+  }
   if (ownerContext === undefined || ownerContext === null) return undefined
   let registry
   try {
