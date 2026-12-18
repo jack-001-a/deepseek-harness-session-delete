@@ -40,6 +40,7 @@ import {
   prepareAttachmentCleanup,
   releaseAttachmentCleanupPlan,
 } from './attachment-cleanup.js'
+import { resolveSessionControllerAgentRegistryFromAgentController } from './session-controller-agent-registry.js'
 
 /** Cordis service key of this plugin's service. */
 const SERVICE_KEY = 'sessionDelete'
@@ -816,29 +817,6 @@ function unwrapCordisService(service) {
 }
 
 /**
- * Resolve the AgentRegistry used by SessionController's ApiSessionAgentController.
- * Its ctx is the exact Context passed to the controller; SessionController's
- * own Service.ctx is a Cordis traceable view and is not a reliable owner scope.
- * @param agentController - the initialized DSH 0.3 internal agent controller.
- * @returns its AgentRegistry, or undefined before initialization.
- */
-function resolveSessionControllerAgentRegistryFromAgentController(agentController) {
-  let ownerContext
-  try { ownerContext = agentController?.ctx } catch { ownerContext = undefined }
-  if (ownerContext === undefined || ownerContext === null) return undefined
-  let registry
-  try {
-    registry = typeof ownerContext.get === 'function' ? ownerContext.get('agents') : undefined
-  } catch {
-    registry = undefined
-  }
-  if (registry === undefined) {
-    try { registry = ownerContext.agents } catch { registry = undefined }
-  }
-  return registry
-}
-
-/**
  * Observe the private Agent-controller slot at the Service boundary. DSH 0.3
  * assigns it asynchronously from SessionController's Service.init(), so an
  * eager read during plugin construction can run too early. An own-property
@@ -936,10 +914,25 @@ function captureOwnerServices(ctx) {
     agentBinding.registry = registry
     agentBinding.tracker = installAgentHandleTracking(registry, ctx)
   }
+  // Re-resolve after the Host reaches ready: Cordis may expose a registered
+  // dependency before its provider fiber becomes active. The non-strict lookup
+  // in the resolver also covers that initialization window.
+  const bindCurrentSessionControllerAgentRegistry = () => {
+    let controller
+    try { controller = unwrapCordisService(services.sessionController) } catch { controller = undefined }
+    let agentController
+    try { agentController = controller?.agents } catch { agentController = undefined }
+    const registry = resolveSessionControllerAgentRegistryFromAgentController(agentController)
+    if (registry === undefined || registry === null) return false
+    bindAgentRegistry(registry)
+    return true
+  }
+  services.bindSessionControllerAgentRegistry = bindCurrentSessionControllerAgentRegistry
   // The injected AgentRegistry is only a fallback. Capture the registry from
   // ApiSessionAgentController as soon as DSH finishes assigning that owner.
   bindAgentRegistry(services.agents)
   installSessionControllerAgentControllerHook(services.sessionController, bindAgentRegistry)
+  bindCurrentSessionControllerAgentRegistry()
   services.fileUploadTracker = installFileUploadTracking(services.fileUploads, services.logger)
   services.workspaceFileTracker = installFileSystemTracking(services.fs, services.logger, ctx)
   for (const name of ['waterfall', 'parallel', 'emit']) {
@@ -1857,6 +1850,8 @@ class SessionDeleteService {
    */
   async disposeLiveAgent(sessionId, agent) {
     const ctx = this[OWNER_SERVICES]
+    // Last-chance refresh is safe and idempotent; a missing handle still fails closed.
+    try { ctx.bindSessionControllerAgentRegistry?.() } catch {}
     const tracker = ctx.agentHandleTracker
     const handle = tracker?.handles?.get(sessionId)
     if (!handle || handle.agent !== agent || typeof handle.dispose !== 'function') {
@@ -4430,10 +4425,13 @@ export function apply(ctx, config = {}) {
     ctx.logger?.warn(`sessionDelete: reading the trash failed: ${String(error)}`)
   })
   if (typeof ctx.on === 'function') {
-    ctx.on('ready', () =>
+    ctx.on('ready', () => {
+      // Re-read the exact SessionController owner registry after Host startup.
+      // If it remains unavailable, live deletion continues to fail closed.
+      try { service[OWNER_SERVICES]?.bindSessionControllerAgentRegistry?.() } catch {}
       service.reconcileStartup().catch((error) => {
         ctx.logger?.warn(`sessionDelete: startup recovery failed: ${String(error)}`)
-      }),
-    )
+      })
+    })
   }
 }

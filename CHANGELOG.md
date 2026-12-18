@@ -31,6 +31,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Fixed
 
+- Resolve the SessionController-owned AgentRegistry through both active and registered Cordis service lookups, then retry binding at Host readiness and before live disposal so startup timing cannot silently disable AgentHandle capture.
 - Dispose live Agents through their captured public `AgentHandle` and fail closed when a pre-existing Agent has no available owner handle, preserving the Session and artifact instead of leaking its loop, scope or persistence writer.
 - Record actual filesystem-removal attempt counts in bounded audit metadata, including failed permanent deletes, manual purges and retention sweeps; test the full retry count.
 - Mark successful deletions as partial in the audit trail when workspace, projection-cache or supported attachment-owner cleanup remains incomplete; distinguish an absent optional Host callback from a callback failure. Also keep stored-session deletion successful when its removal event listener throws, and audit that notification failure as partial.

@@ -58,6 +58,7 @@
   },
   "files": [
     "attachment-cleanup.js",
+    "session-controller-agent-registry.js",
     "index.js",
     "client.js",
     "cordis.patch.yml",

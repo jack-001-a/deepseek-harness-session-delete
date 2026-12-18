@@ -10,11 +10,11 @@ on:
   workflow_dispatch:
   workflow_call: {}
 
-# Keep push runs isolated by commit so queued matrices cannot block the newest
-# validation. Pull-request runs share a group so newer commits can supersede them.
+# Coalesce rapid updates to the same branch/PR. Only the newest source revision
+# needs the full cross-platform matrix; release tags remain isolated by ref.
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.event_name == 'pull_request' && github.ref || github.sha }}
-  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
 
 permissions:
   contents: read
@@ -67,6 +67,7 @@ jobs:
           }
           const paths = new Set(report[0].files.map((file) => file.path));
           const required = [
+            'session-controller-agent-registry.js',
             'index.js',
             'client.js',
             'cordis.patch.yml',

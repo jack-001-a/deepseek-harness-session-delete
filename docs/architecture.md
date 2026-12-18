@@ -33,9 +33,11 @@ different plugin scopes. The live Agent returned by
 by its internal `ApiSessionAgentController`, not necessarily the registry
 injected directly into this plugin. DSH assigns that controller during the
 Service's asynchronous `init()`, which can happen after this plugin is
-constructed. Session Delete therefore hooks the controller slot and captures
-the exact registry at assignment time, before the first normal Session command
-can create or resume an Agent.
+constructed. Session Delete observes the controller slot, resolves the
+controller-owned registry using both active and non-strict Cordis service
+lookups, and retries the binding when the Host emits `ready` and immediately
+before live disposal. This closes the provider-activation window without
+weakening the fail-closed behavior if the exact owner still cannot be observed.
 
 The Host therefore observes the Session Controller-owned registry's public
 `create()`, `resume()`, and `createFromData()` methods and retains the exact
