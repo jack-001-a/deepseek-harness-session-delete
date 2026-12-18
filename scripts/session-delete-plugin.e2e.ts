@@ -176,10 +176,43 @@ it('deletes from the real session menu, then restores through the real Trash man
     )
     await workspace.attachSession(sessionId)
     await scaffold.ctx.sessionController.rename({ sessionId, title: sessionTitle })
+
+    // Read the plugin's captured tracker and compare its registry target with
+    // the target used by SessionController. This diagnoses any Cordis shadow
+    // service view that could bypass the public AgentHandle wrapper.
+    const deleteServiceView = scaffold.ctx.get('sessionDelete') as unknown as Record<PropertyKey, unknown> | undefined
+    const deleteService = (deleteServiceView?.[Symbol.for('cordis.original')] ?? deleteServiceView) as Record<PropertyKey, unknown> | undefined
+    const ownerServices = deleteService?.[Symbol.for('ybbmm.dsh-session-delete.owner-services')] as {
+      agents?: unknown
+      agentHandleTracker?: { handles?: Map<string, { agent?: unknown }>; wrapped?: Set<string> }
+    } | undefined
+    const sessionControllerView = scaffold.ctx.sessionController as unknown as Record<PropertyKey, unknown>
+    const sessionControllerService = (sessionControllerView[Symbol.for('cordis.original')] ?? sessionControllerView) as {
+      ctx?: { get?: (name: string) => unknown; agents?: unknown }
+    }
+    const controllerAgents = sessionControllerService.ctx?.get?.('agents')
+      ?? sessionControllerService.ctx?.agents
+    const unwrap = (value: unknown): unknown => {
+      if (value === null || typeof value !== 'object') return value
+      return (value as Record<PropertyKey, unknown>)[Symbol.for('cordis.original')] ?? value
+    }
+    const pluginAgentRegistry = unwrap(ownerServices?.agents)
+    const controllerAgentRegistry = unwrap(controllerAgents)
+    console.info('[Session Delete E2E] AgentHandle tracker before resolve:', JSON.stringify({
+      wrapped: [...(ownerServices?.agentHandleTracker?.wrapped ?? [])],
+      sameRegistryTarget: pluginAgentRegistry === controllerAgentRegistry,
+    }))
+
     // Resolve the cold Session into a live, idle Agent. The Host delete action
     // must release it through the exact public AgentHandle returned by resume().
     const resolved = await scaffold.ctx.sessionController.resolveAgent(sessionId)
     if ('error' in resolved) throw resolved.error
+    console.info('[Session Delete E2E] AgentHandle tracker after resolve:', JSON.stringify({
+      captured: ownerServices?.agentHandleTracker?.handles?.has(sessionId) ?? false,
+      trackedIds: [...(ownerServices?.agentHandleTracker?.handles?.keys() ?? [])],
+      agentId: resolved.agent.id,
+      sameRegistryTarget: pluginAgentRegistry === controllerAgentRegistry,
+    }))
     expect(scaffold.ctx.agents.get(sessionId)).toBe(resolved.agent)
     expect(scaffold.ctx.sessions.get(sessionId)).toBe(resolved.agent.session)
 
