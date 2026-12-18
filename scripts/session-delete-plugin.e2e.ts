@@ -168,14 +168,14 @@ it('deletes from the real session menu, then restores through the real Trash man
     '  config:',
     `    trashRoot: ${JSON.stringify(trashRoot)}`,
     '',
-  ].join('\\n'))
+  ].join('\n'))
   let scaffold: Awaited<ReturnType<typeof launchWebScaffold>> | undefined
   try {
     scaffold = await launchWebScaffold({
       extraOverlayPath: trashPatchPath,
-    // extraInstallAnchors only makes a package resolvable; it does not start
-    // the bundle. Enable the local package in the actual profile so its Host
-    // half is mounted from cordis.patch.yml during the real Web composition.
+      // extraInstallAnchors only makes a package resolvable; it does not start
+      // the bundle. Enable the local package in the actual profile so its Host
+      // half is mounted from cordis.patch.yml during the real Web composition.
       profile: { packages: [{ dir: pluginRoot, enabled: true }] },
     })
   } catch (error) {
