@@ -381,6 +381,10 @@ it('deletes from the real session menu, then restores through the real Trash man
     await expect.poll(() => workspace.record.sessionIds.includes(sessionId)).toBe(true)
     await expectCount(row, 1, 20_000)
     await expectVisible(row.getByText(sessionTitle, { exact: true }), 20_000)
+    // The Trash manager is a full-screen modal; close it before interacting
+    // with the restored sidebar row beneath its overlay.
+    await trashPage.getByRole('button', { name: 'Close', exact: true }).click()
+    await expectCount(trashPage, 0)
 
     // After restoring, opt in from the same UI. Move-to-Trash must become
     // unavailable, and the permanent action must physically remove both the
