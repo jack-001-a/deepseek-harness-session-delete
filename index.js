@@ -4429,7 +4429,7 @@ export function apply(ctx, config = {}) {
       // Re-read the exact SessionController owner registry after Host startup.
       // If it remains unavailable, live deletion continues to fail closed.
       try { service[OWNER_SERVICES]?.bindSessionControllerAgentRegistry?.() } catch {}
-      service.reconcileStartup().catch((error) => {
+      return service.reconcileStartup().catch((error) => {
         ctx.logger?.warn(`sessionDelete: startup recovery failed: ${String(error)}`)
       })
     })
