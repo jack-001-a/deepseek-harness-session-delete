@@ -397,22 +397,41 @@ it('deletes from the real session menu, then restores through the real Trash man
     dialog = deleteDialog(page)
     await expectDialogTitle(dialog, 'Move chat to Trash?')
     const finalCheckbox = dialog.getByRole('checkbox')
-    await expect.poll(() => finalCheckbox.count()).toBe(1)
-    await finalCheckbox.check()
-    await expectDialogTitle(dialog, 'Delete chat?')
-    const moveButton = dialog.getByRole('button', { name: 'Move to Trash', exact: true })
-    expect(await moveButton.isDisabled()).toBe(true)
-    const deleteFilesButton = dialog.getByRole('button', { name: 'Delete chat and files', exact: true })
-    await expectVisible(deleteFilesButton)
-    stage = 'permanently deleting the conversation and its uploaded/generated files'
-    await deleteFilesButton.click()
+    const cleanupOptionCount = await finalCheckbox.count()
+    if (cleanupOptionCount === 1) {
+      // The Host advertises safe file cleanup only when the complete Trash
+      // inventory is empty. The action revalidates under its operation lock.
+      await finalCheckbox.check()
+      await expectDialogTitle(dialog, 'Delete chat?')
+      const moveButton = dialog.getByRole('button', { name: 'Move to Trash', exact: true })
+      expect(await moveButton.isDisabled()).toBe(true)
+      const deleteFilesButton = dialog.getByRole('button', { name: 'Delete chat and files', exact: true })
+      await expectVisible(deleteFilesButton)
+      stage = 'permanently deleting the conversation and its uploaded/generated files'
+      await deleteFilesButton.click()
+    } else {
+      // When another recoverable conversation remains in Trash, the Host must
+      // not offer an unsafe file-cleanup option. Permanent chat deletion still
+      // works, while uploaded/generated files are intentionally retained.
+      expect(cleanupOptionCount).toBe(0)
+      expect(await dialog.locator('[role="note"]').allTextContents()).toContain(
+        'Safe file cleanup is unavailable on this Host. The conversation can be deleted while its files are kept.',
+      )
+      stage = 'permanently deleting the conversation while retaining its files'
+      await dialog.getByRole('button', { name: 'Delete chat', exact: true }).click()
+    }
     await expectVisible(dialog.getByRole('status').filter({ hasText: 'Deleted permanently' }), 15_000)
     await expect.poll(async () => (await scaffold.ctx.sessionPersistence.stat(sessionId))?.header?.id).toBeUndefined()
     await expect.poll(() => workspace.record.sessionIds.includes(sessionId)).toBe(false)
     expect(scaffold.ctx.agents.get(sessionId)).toBeUndefined()
     expect(scaffold.ctx.sessions.get(sessionId)).toBeUndefined()
-    await expect.poll(async () => scaffold.ctx.fs.stat(generatedTarget)).toBeUndefined()
-    await expect.poll(async () => stat(uploadedPath).then(() => true, () => false)).toBe(false)
+    if (cleanupOptionCount === 1) {
+      await expect.poll(async () => scaffold.ctx.fs.stat(generatedTarget)).toBeUndefined()
+      await expect.poll(async () => stat(uploadedPath).then(() => true, () => false)).toBe(false)
+    } else {
+      await expect.poll(async () => scaffold.ctx.fs.stat(generatedTarget)).toBeDefined()
+      await expect.poll(async () => stat(uploadedPath).then(() => true, () => false)).toBe(true)
+    }
     await expectCount(row, 0, 15_000)
 
     const restoreResponse = remoteResponses.find((item) => item.path.endsWith('/api/sessionDelete/restore'))
