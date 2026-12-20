@@ -156,6 +156,7 @@ function mount(Component, props) {
 
 let cachedDefinition
 let cachedChunkRegistration
+let pendingChunkImport
 
 /**
  * Load the bundle once (the module loader fires on the first import only).
@@ -199,9 +200,15 @@ async function loadPlugin(options = {}) {
     chunkRequests.push(spec)
     if (spec !== './client.dialogs.js') throw new Error(`unexpected async require: ${spec}`)
     if (options.chunkFailure === true) throw new Error('simulated dialog chunk transport failure')
-    if (cachedChunkRegistration === undefined) await import('../client.dialogs.js')
-    assert.ok(cachedChunkRegistration, 'client.dialogs.js must register its package-local chunk')
-    return cachedChunkRegistration.factory(require)
+    if (cachedChunkRegistration === undefined) {
+      pendingChunkImport ??= import('../client.dialogs.js').then(() => {
+        assert.ok(cachedChunkRegistration, 'client.dialogs.js must register its package-local chunk')
+        return cachedChunkRegistration
+      })
+    }
+    const registration = cachedChunkRegistration ?? await pendingChunkImport
+    assert.ok(registration, 'client.dialogs.js must register its package-local chunk')
+    return registration.factory(require)
   }
   return { plugin: cachedDefinition.factory(require), React, chunkRequests }
 }
@@ -465,6 +472,9 @@ function findById(node, id) {
  * adapter, so one timer turn is not enough to observe the committed tree.
  */
 async function settle() {
+  // Await the module-registration operation itself, not just an arbitrary
+  // number of timer turns. The dialog then starts its own inventory request.
+  if (pendingChunkImport !== undefined) await pendingChunkImport.catch(() => {})
   for (let turn = 0; turn < 4; turn += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
@@ -2374,7 +2384,9 @@ test('the dialog UI loads from a package-local chunk on demand', async () => {
   const { form } = renderDialog(registrations, dictionaries, React, 'en')
   await settle()
   assert.deepEqual(chunkRequests, ['./client.dialogs.js'])
-  assert.equal(dialogElement(form).props.role, 'dialog')
+  const dialog = dialogElement(form)
+  assert.equal(typeof dialog.props.titleId, 'string')
+  assert.match(dialog.props.titleId, /-title$/)
   assert.ok(footerButtons(form).length > 0)
 })
 
@@ -2383,7 +2395,11 @@ test('a failed dialog chunk load never exposes a destructive action', async () =
   const { registrations, dictionaries, services } = applyPlugin(plugin)
   const { form } = renderDialog(registrations, dictionaries, React, 'en')
   await settle()
-  assert.match(text(form.tree), /confirmation interface could not be loaded/i)
+  const dialog = dialogElement(form)
+  assert.equal(
+    dialog.props.description,
+    'The confirmation interface could not be loaded. No deletion was attempted.',
+  )
   assert.ok(findByRole(form, 'alert'))
   assert.equal(services.rpcCalls.length, 0, 'a UI chunk failure must not issue a Host mutation')
   const buttons = footerButtons(form)
