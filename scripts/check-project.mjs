@@ -19,6 +19,7 @@ const sourceRoots = [
   'attachment-cleanup.js',
   'session-controller-agent-registry.js',
   'session-artifacts.js',
+  'session-workspace-accounting.js',
   'session-lock.js',
   'session-audit.js',
   'session-filesystem.js',

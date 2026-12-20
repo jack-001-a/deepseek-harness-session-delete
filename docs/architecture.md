@@ -1,9 +1,10 @@
 # Architecture
 
 This document describes the current implementation across index.js and its
-Host modules (session-artifacts.js, session-filesystem.js, session-lock.js,
-session-audit.js, session-trash-index.js, session-trash-maintenance.js,
-attachment-cleanup.js and session-controller-agent-registry.js), plus client.js (browser UI). It is
+Host modules (session-artifacts.js, session-workspace-accounting.js,
+session-filesystem.js, session-lock.js, session-audit.js,
+session-trash-index.js, session-trash-maintenance.js, attachment-cleanup.js
+and session-controller-agent-registry.js), plus client.js (browser UI). It is
 intended to make the safety boundaries reviewable before either side is changed.
 
 ## Responsibilities
@@ -17,7 +18,8 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Session artifact I/O | session-artifacts.js | Verifies provider locators and owns artifact lookup, Trash movement, cross-device promotion and bounded removal retries |
 | Filesystem safety | session-filesystem.js | Provides bounded reads, path canonicalization, Trash path validation, atomic metadata writes and artifact-tree identity comparisons |
 | Cross-process coordination | session-lock.js | Owns the per-session filesystem lock, audit lock and Host-native Session write lease |
-| Workspace state | index.js | Captures and releases membership, order, pin and archive state; replays it on restore |
+| Workspace transaction orchestration | index.js | Calls workspace capture/release/replay at the existing delete/restore commit points |
+| Workspace accounting | session-workspace-accounting.js | Snapshots membership/order/pin/archive state, restores it best-effort, and announces the restored Session |
 | Session-list projection | index.js | Retains cached row/title metadata while Trash is recoverable; clears it only after irreversible removal |
 | Recovery | index.js | Reconciles interrupted Trash/restore transactions at startup and on later operations |
 | Trash index | session-trash-index.js | Reads bounded manifests and maintains the in-memory Trash projection |
