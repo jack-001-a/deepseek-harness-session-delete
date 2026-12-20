@@ -2,6 +2,7 @@
 
 This document describes the current implementation across index.js and its
 Host modules (session-artifacts.js, session-workspace-accounting.js,
+session-trash-transactions.js,
 session-filesystem.js, session-lock.js, session-audit.js,
 session-trash-index.js, session-trash-maintenance.js, attachment-cleanup.js
 and session-controller-agent-registry.js), plus client.js (browser UI). It is
@@ -14,7 +15,8 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Session selection | client.js | Adds the sidebar menu action and row action; captures the selected session id and display title |
 | Confirmation | client.js | Asks the Host for capabilities, explains Trash vs. permanent mode, confirms the target, and reports the result |
 | Trash manager | client.js | Lists path-free Host Trash entries from the sidebar footer, searches saved titles and session IDs, supports individual and bulk restore/purge, and guards destructive actions |
-| Persistence orchestration | index.js | Coordinates delete/restore/purge transaction ordering and Host services |
+| Persistence orchestration | index.js | Coordinates deletion, Host lifecycle and Remote service behavior |
+| Trash transactions | session-trash-transactions.js | Serializes restore/purge with deletion, verifies interrupted moves, restores artifacts and records pending accounting recovery |
 | Session artifact I/O | session-artifacts.js | Verifies provider locators and owns artifact lookup, Trash movement, cross-device promotion and bounded removal retries |
 | Filesystem safety | session-filesystem.js | Provides bounded reads, path canonicalization, Trash path validation, atomic metadata writes and artifact-tree identity comparisons |
 | Cross-process coordination | session-lock.js | Owns the per-session filesystem lock, audit lock and Host-native Session write lease |
