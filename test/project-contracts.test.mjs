@@ -153,10 +153,10 @@ test('Trash mutation methods live in the extracted Host transaction module', asy
     'markRestorePending',
     'runPurge',
   ]) {
-    assert.match(transactions, new RegExp('async ' + method + '\\\\('))
-    assert.doesNotMatch(host, new RegExp('async ' + method + '\\\\('))
+    assert.ok(transactions.includes('async ' + method + '('), method + ' must be in the transaction module')
+    assert.ok(!host.includes('async ' + method + '('), method + ' must not remain in index.js')
   }
-  assert.match(host, /createTrashTransactionMethods\\(/)
-  assert.match(host, /method: 'restore'/)
-  assert.match(host, /method: 'purge'/)
+  assert.ok(host.includes('createTrashTransactionMethods({'))
+  assert.ok(host.includes("method: 'restore'"))
+  assert.ok(host.includes("method: 'purge'"))
 })
