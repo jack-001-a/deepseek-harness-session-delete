@@ -21,17 +21,6 @@ const AGENT_HANDLE_TRACKER = Symbol.for('ybbmm.dsh-session-delete.agent-handle-t
 const SESSION_CONTROLLER_AGENT_CONTROLLER_HOOK = Symbol.for('ybbmm.dsh-session-delete.session-controller-agent-controller-hook')
 
 /**
- * Capture the dependencies admitted by the plugin's inject scope before the
- * API Gateway replaces the Service's public ctx with a per-call context.
- *
- * Reflect.get(name) bypasses the inject check but still resolves from the
- * plugin context at construction time. The resulting service references are
- * stored under a Symbol so Cordis's traceable Service proxy does not rebind
- * them when a Remote method is invoked.
- * @param ctx - the plugin context passed to apply().
- * @returns a plain, stable dependency facade.
- */
-/**
  * Capture the public AgentHandle returned by every production Agent creation path.
  * The Session Controller exposes only a bare Agent after resume, so observing
  * `agent/created` is not enough to later perform the owner's ordered teardown.
@@ -156,6 +145,17 @@ function installSessionControllerAgentControllerHook(sessionController, onRegist
   }
 }
 
+/**
+ * Capture the dependencies admitted by the plugin's inject scope before the
+ * API Gateway replaces the Service's public ctx with a per-call context.
+ *
+ * Reflect.get(name) bypasses the inject check but still resolves from the
+ * plugin context at construction time. The resulting service references are
+ * stored under a Symbol so Cordis's traceable Service proxy does not rebind
+ * them when a Remote method is invoked.
+ * @param ctx - the plugin context passed to apply().
+ * @returns a plain, stable dependency facade.
+ */
 export function captureOwnerServices(ctx) {
   const services = Object.create(null)
   const names = [
