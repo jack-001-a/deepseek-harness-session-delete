@@ -20,6 +20,7 @@ const sourceRoots = [
   'session-controller-agent-registry.js',
   'session-lock.js',
   'session-audit.js',
+  'session-filesystem.js',
   'scripts',
   'test',
 ]

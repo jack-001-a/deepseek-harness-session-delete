@@ -40,15 +40,19 @@ jobs:
       - name: Check JavaScript syntax
         run: npm run check
 
-      # Node 26 on Windows currently exits non-zero when V8 test coverage
-      # encounters an empty temporary coverage file, even though every test passes.
-      # Keep the full test suite on that matrix leg without coverage instrumentation.
+      # Node 26 on Windows and macOS can intermittently emit an empty V8
+      # coverage file even when every test passes. Keep the full suite on those
+      # legs without coverage instrumentation; Ubuntu retains coverage on both versions.
       - name: Run the test suite with coverage reporting
-        if: matrix.os != 'windows-latest' || matrix.node-version != '26.13.1'
+        if: matrix.os != 'windows-latest' && !(matrix.os == 'macos-latest' && matrix.node-version == '26.13.1')
         run: npm run test:coverage
 
       - name: Run the test suite without coverage instrumentation on Windows Node.js 26
         if: matrix.os == 'windows-latest' && matrix.node-version == '26.13.1'
+        run: npm test
+
+      - name: Run the test suite without coverage instrumentation on macOS Node.js 26
+        if: matrix.os == 'macos-latest' && matrix.node-version == '26.13.1'
         run: npm test
 
       - name: Verify the package manifest
@@ -71,6 +75,7 @@ jobs:
             'session-controller-agent-registry.js',
             'session-lock.js',
             'session-audit.js',
+            'session-filesystem.js',
             'index.js',
             'client.js',
             'cordis.patch.yml',
