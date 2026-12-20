@@ -37,6 +37,14 @@ import {
   executeWorkspaceFileCleanup,
   prepareAttachmentCleanup,
   releaseAttachmentCleanupPlan,
+} from './attachment-cleanup.js'
+import { resolveCordisRootContext, resolveCordisService, resolveSessionControllerAgentRegistry, resolveSessionControllerAgentRegistryFromAgentController } from './session-controller-agent-registry.js'
+import { createSessionLockMethods } from './session-lock.js'
+import { createAuditMethods } from './session-audit.js'
+import { createTrashIndexMethods } from './session-trash-index.js'
+import { createTrashMaintenanceMethods } from './session-trash-maintenance.js'
+import { createSessionArtifactMethods } from './session-artifacts.js'
+import {
   readBoundedTransactionFile,
   snapshotArtifactIdentity,
   matchesArtifactIdentity,
