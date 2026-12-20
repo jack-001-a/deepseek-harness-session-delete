@@ -67,7 +67,9 @@ jobs:
           }
           const paths = new Set(report[0].files.map((file) => file.path));
           const required = [
+            'attachment-cleanup.js',
             'session-controller-agent-registry.js',
+            'session-lock.js',
             'index.js',
             'client.js',
             'cordis.patch.yml',
