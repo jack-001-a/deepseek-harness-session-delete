@@ -13,7 +13,15 @@ import { fileURLToPath } from 'node:url'
 import { isPackageExportIncluded, isPinnedActionReference, isSafePackageExportTarget } from './project-contracts.mjs'
 
 const root = fileURLToPath(new URL('../', import.meta.url))
-const sourceRoots = ['index.js', 'client.js', 'scripts', 'test']
+const sourceRoots = [
+  'index.js',
+  'client.js',
+  'attachment-cleanup.js',
+  'session-controller-agent-registry.js',
+  'session-lock.js',
+  'scripts',
+  'test',
+]
 const ignoredDirectories = new Set(['.git', 'node_modules', 'artifacts'])
 const sourceExtensions = new Set(['.cjs', '.js', '.mjs'])
 const files = []
