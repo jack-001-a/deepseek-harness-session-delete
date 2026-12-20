@@ -113,6 +113,7 @@ test('all runtime modules are included in the npm package allowlist', async () =
     'session-audit.js',
     'session-filesystem.js',
     'session-trash-index.js',
+    'session-trash-maintenance.js',
     'client.js',
   ]) {
     assert.ok(manifest.files.includes(file), file + ' must be shipped in the npm archive')
