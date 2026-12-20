@@ -422,8 +422,9 @@ it('deletes from the real session menu, then restores through the real Trash man
     const finalCheckbox = dialog.getByRole('checkbox')
     const cleanupOptionCount = await finalCheckbox.count()
     if (cleanupOptionCount === 1) {
-      // The Host advertises safe file cleanup only when the complete Trash
-      // inventory is empty. The action revalidates under its operation lock.
+      // The Host advertises safe file cleanup only after checking the empty
+      // Trash and the target-aware live-Agent inventory. The action repeats
+      // its complete check under the operation lock.
       await finalCheckbox.check()
       await expectDialogTitle(dialog, 'Delete chat?')
       const moveButton = dialog.getByRole('button', { name: 'Move to Trash', exact: true })
@@ -433,12 +434,12 @@ it('deletes from the real session menu, then restores through the real Trash man
       stage = 'permanently deleting the conversation and its uploaded/generated files'
       await deleteFilesButton.click()
     } else {
-      // When another recoverable conversation remains in Trash, the Host must
-      // not offer an unsafe file-cleanup option. Permanent chat deletion still
-      // works, while uploaded/generated files are intentionally retained.
+      // When another Session is active, the Host must not offer a file-cleanup
+      // option that its complete reference scan will have to refuse. Permanent
+      // chat deletion still works, while uploaded/generated files are retained.
       expect(cleanupOptionCount).toBe(0)
       expect(await dialog.locator('[role="note"]').allTextContents()).toContain(
-        'Safe file cleanup is unavailable on this Host. The conversation can be deleted while its files are kept.',
+        'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete attachments or workspace files.',
       )
       stage = 'permanently deleting the conversation while retaining its files'
       await dialog.getByRole('button', { name: 'Delete chat', exact: true }).click()
