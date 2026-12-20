@@ -46,10 +46,6 @@ async function assertSafeAuditPath(root, file) {
   }
 }
 
-const AUDIT_NOFOLLOW = typeof fsConstants.O_NOFOLLOW === 'number'
-  ? fsConstants.O_NOFOLLOW
-  : 0
-
 export function createAuditMethods() {
   return {
   /**
