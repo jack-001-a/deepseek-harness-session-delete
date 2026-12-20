@@ -1,8 +1,9 @@
 # Architecture
 
-This document describes the current implementation in index.js (Host) and
-client.js (browser UI). It is intended to make the safety boundaries
-reviewable before either side is changed.
+This document describes the current implementation across index.js and its
+Host modules (session-lock.js, attachment-cleanup.js and
+session-controller-agent-registry.js), plus client.js (browser UI). It is
+intended to make the safety boundaries reviewable before either side is changed.
 
 ## Responsibilities
 
@@ -11,7 +12,8 @@ reviewable before either side is changed.
 | Session selection | client.js | Adds the sidebar menu action and row action; captures the selected session id and display title |
 | Confirmation | client.js | Asks the Host for capabilities, explains Trash vs. permanent mode, confirms the target, and reports the result |
 | Trash manager | client.js | Lists path-free Host Trash entries from the sidebar footer, searches saved titles and session IDs, supports individual and bulk restore/purge, and guards destructive actions |
-| Persistence mutation | index.js | Locates and moves/removes the session artifact; coordinates the Host write lease |
+| Persistence mutation | index.js | Locates and moves/removes the session artifact; coordinates the transaction |
+| Cross-process coordination | session-lock.js | Owns the per-session filesystem lock, audit lock and Host-native Session write lease |
 | Workspace state | index.js | Captures and releases membership, order, pin and archive state; replays it on restore |
 | Session-list projection | index.js | Retains cached row/title metadata while Trash is recoverable; clears it only after irreversible removal |
 | Recovery | index.js | Reconciles interrupted Trash/restore transactions at startup and on later operations |
