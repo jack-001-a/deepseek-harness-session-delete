@@ -5,8 +5,9 @@ Host modules (session-artifacts.js, session-workspace-accounting.js,
 session-trash-transactions.js, session-delete-transactions.js,
 session-capabilities.js, session-agent-lifecycle.js,
 session-host-metadata.js, session-filesystem.js, session-lock.js, session-audit.js,
-session-trash-index.js, session-trash-maintenance.js, attachment-cleanup.js
-and session-controller-agent-registry.js), plus client.js (browser UI). It is
+session-trash-index.js, session-trash-maintenance.js, attachment-reference-inventory.js,
+attachment-tracking.js, attachment-cleanup.js and
+session-controller-agent-registry.js), plus client.js (browser UI). It is
 intended to make the safety boundaries reviewable before either side is changed.
 
 ## Responsibilities
@@ -31,6 +32,9 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Recovery | index.js | Reconciles interrupted Trash/restore transactions at startup and on later operations |
 | Trash index | session-trash-index.js | Reads bounded manifests and maintains the in-memory Trash projection |
 | Trash maintenance | session-trash-maintenance.js | Replays committed Trash/restore transactions at startup and runs bounded retention purges |
+| Attachment reference inventory | attachment-reference-inventory.js | Validates and scans bounded Session event graphs into content-addressed image/file references |
+| Upload/workspace tracking | attachment-tracking.js | Tracks pending upload receipts and Session-created/used workspace files without guessing file ownership |
+| Attachment cleanup transaction | attachment-cleanup.js | Pins other Sessions, builds a cross-Session reference inventory, and verifies provider paths, digests and hard-link identity before unlinking |
 | Audit | session-audit.js | Appends bounded metadata-only JSONL records with descriptor/path validation; conversation content is never copied into the trail |
 
 The browser calls sessionDelete/describe, delete, restore, purge and

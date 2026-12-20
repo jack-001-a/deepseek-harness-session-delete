@@ -13,6 +13,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Split attachment cleanup into bounded reference inventory, upload/workspace ownership tracking, and the existing cross-Session cleanup transaction; preserve the `attachment-cleanup.js` import surface and fail-closed deletion checks.
+
 - Extract retention bounds, post-purge attachment-owner notification, projection-cache cleanup and capped child-session enumeration into session-host-metadata.js; preserve Host prototype behavior and fail-soft cleanup semantics.
 - Extract Host owner-service capture, public AgentHandle observation and fail-closed live Agent/Session teardown into session-agent-lifecycle.js; preserve SessionController owner binding and ordered lifecycle semantics.
 - Extract Session capability reporting and attachment-cleanup preflight into session-capabilities.js; preserve Host capability checks and the existing locked cleanup transaction.
