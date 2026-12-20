@@ -2773,7 +2773,7 @@ test('describe withholds chat-file cleanup while another Session is active', asy
   activeSessions.delete('session-other')
   activeSessions.add(SESSION_ID)
   const targetOnly = await h.service.describe(SESSION_ID)
-  assert.equal(targetOnly.canDeleteChatFiles, true, 'the target Agent is allowed because deletion disposes it first')
+  assert.equal(targetOnly.canDeleteChatFiles, true, 'the target Agent is owned by the requested deletion flow and is torn down normally')
 })
 
 test('describe reports a permanent store without a trash', async () => {
