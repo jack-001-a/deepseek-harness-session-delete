@@ -79,6 +79,7 @@ jobs:
             'session-trash-index.js',
             'session-trash-maintenance.js',
             'session-artifacts.js',
+            'session-workspace-accounting.js',
             'index.js',
             'client.js',
             'cordis.patch.yml',

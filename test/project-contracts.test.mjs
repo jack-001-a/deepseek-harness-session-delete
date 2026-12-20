@@ -110,6 +110,7 @@ test('all runtime modules are included in the npm package allowlist', async () =
     'attachment-cleanup.js',
     'session-controller-agent-registry.js',
     'session-artifacts.js',
+    'session-workspace-accounting.js',
     'session-lock.js',
     'session-audit.js',
     'session-filesystem.js',
