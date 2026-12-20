@@ -103,6 +103,19 @@ test('requires exported files to be covered by the npm files allowlist', async (
 })
 
 
+test('all runtime modules are included in the npm package allowlist', async () => {
+  const manifest = JSON.parse(await readFile(new URL('../package.json', import.meta.url), 'utf8'))
+  for (const file of [
+    'index.js',
+    'attachment-cleanup.js',
+    'session-controller-agent-registry.js',
+    'session-lock.js',
+    'client.js',
+  ]) {
+    assert.ok(manifest.files.includes(file), file + ' must be shipped in the npm archive')
+  }
+})
+
 test('README compatibility statements match the package runtime contract in both languages', async () => {
   const [manifestText, readme] = await Promise.all([
     readFile(new URL('../package.json', import.meta.url), 'utf8'),
