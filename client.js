@@ -108,7 +108,7 @@ window.__ModuleLoader__.load({
       'dialog.cancel': 'Cancel',
       'dialog.close': 'Close',
       'dialog.checking': 'Checking how this conversation can be deleted…',
-      'dialog.uiLoadFailed': 'The confirmation interface could not be loaded. No deletion was attempted.'
+      'dialog.uiLoadFailed': 'The confirmation interface could not be loaded. No deletion was attempted.',
       'dialog.pending': 'Deleting…',
       'dialog.pending.trash': 'Moving to Trash…',
       'dialog.pending.permanent': 'Deleting permanently…',
@@ -134,7 +134,7 @@ window.__ModuleLoader__.load({
       'trash.close': 'Close',
       'trash.search': 'Search by name or session ID',
       'trash.loading': 'Loading Trash…',
-      'trash.uiLoadFailed': 'The Trash interface could not be loaded. No Trash action was attempted.'
+      'trash.uiLoadFailed': 'The Trash interface could not be loaded. No Trash action was attempted.',
       'trash.empty': 'Trash is empty.',
       'trash.noMatches': 'No trashed conversations match this search.',
       'trash.unknownDate': 'Deletion date unavailable',
@@ -216,7 +216,7 @@ window.__ModuleLoader__.load({
       'dialog.cancel': '取消',
       'dialog.close': '关闭',
       'dialog.checking': '正在确认该对话可以如何删除…',
-      'dialog.uiLoadFailed': '无法加载删除确认界面，未尝试删除任何内容。'
+      'dialog.uiLoadFailed': '无法加载删除确认界面，未尝试删除任何内容。',
       'dialog.pending': '正在删除…',
       'dialog.pending.trash': '正在移入回收站…',
       'dialog.pending.permanent': '正在永久删除…',
@@ -240,7 +240,7 @@ window.__ModuleLoader__.load({
       'trash.close': '关闭',
       'trash.search': '按会话名称或 ID 搜索',
       'trash.loading': '正在加载回收站…',
-      'trash.uiLoadFailed': '无法加载回收站界面，未尝试执行任何回收站操作。'
+      'trash.uiLoadFailed': '无法加载回收站界面，未尝试执行任何回收站操作。',
       'trash.empty': '回收站为空。',
       'trash.noMatches': '没有匹配的回收站记录。',
       'trash.unknownDate': '删除时间不可用',
