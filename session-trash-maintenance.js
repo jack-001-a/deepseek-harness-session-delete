@@ -6,6 +6,7 @@
  * filesystem safety to the Host service methods and shared filesystem module.
  */
 import { rm } from 'node:fs/promises'
+import { join } from 'node:path'
 import { assertSafeTrashEntryDirectory } from './session-filesystem.js'
 
 const OWNER_SERVICES = Symbol.for('ybbmm.dsh-session-delete.owner-services')
