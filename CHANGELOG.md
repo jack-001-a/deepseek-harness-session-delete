@@ -13,6 +13,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Extract Host owner-service capture, public AgentHandle observation and fail-closed live Agent/Session teardown into session-agent-lifecycle.js; preserve SessionController owner binding and ordered lifecycle semantics.
 - Extract Session capability reporting and attachment-cleanup preflight into session-capabilities.js; preserve Host capability checks and the existing locked cleanup transaction.
 - Extract standard and permanent Session deletion transaction entrypoints and commit orchestration into session-delete-transactions.js; preserve Host lifecycle ordering and fail-soft post-commit cleanup.
 - Extract Trash restore/purge transaction orchestration, interrupted-move recovery, and pending-restore handling into session-trash-transactions.js; preserve Session locking, Host prototype methods, and existing commit order.

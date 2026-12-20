@@ -3,7 +3,7 @@
 This document describes the current implementation across index.js and its
 Host modules (session-artifacts.js, session-workspace-accounting.js,
 session-trash-transactions.js, session-delete-transactions.js,
-session-capabilities.js,
+session-capabilities.js, session-agent-lifecycle.js,
 session-filesystem.js, session-lock.js, session-audit.js,
 session-trash-index.js, session-trash-maintenance.js, attachment-cleanup.js
 and session-controller-agent-registry.js), plus client.js (browser UI). It is
@@ -16,7 +16,8 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Session selection | client.js | Adds the sidebar menu action and row action; captures the selected session id and display title |
 | Confirmation | client.js | Asks the Host for capabilities, explains Trash vs. permanent mode, confirms the target, and reports the result |
 | Trash manager | client.js | Lists path-free Host Trash entries from the sidebar footer, searches saved titles and session IDs, supports individual and bulk restore/purge, and guards destructive actions |
-| Persistence orchestration | index.js | Owns Host lifecycle services and Remote method descriptors |
+| Persistence orchestration | index.js | Owns the Host service shell and Remote method descriptors |
+| Agent/Session lifecycle | session-agent-lifecycle.js | Captures the owning Host scope, observes public AgentHandles and performs exact owner disposal or Session detachment |
 | Session capabilities | session-capabilities.js | Reports store/Trash capabilities and fails closed before advertising or preparing optional attachment cleanup |
 | Delete transactions | session-delete-transactions.js | Orchestrates live/stored deletion, preflight, irreversible artifact commit and fail-soft post-commit cleanup |
 | Trash transactions | session-trash-transactions.js | Serializes restore/purge with deletion, verifies interrupted moves, restores artifacts and records pending accounting recovery |

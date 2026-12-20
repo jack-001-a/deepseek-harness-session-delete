@@ -119,6 +119,7 @@ test('all runtime modules are included in the npm package allowlist', async () =
     'session-trash-transactions.js',
     'session-delete-transactions.js',
     'session-capabilities.js',
+    'session-agent-lifecycle.js',
     'client.js',
   ]) {
     assert.ok(manifest.files.includes(file), file + ' must be shipped in the npm archive')
@@ -188,4 +189,21 @@ test('Session capability methods live in the extracted Host module', async () =>
   }
   assert.ok(host.includes('createSessionCapabilityMethods({'))
   assert.ok(host.includes("method: 'describe'"))
+})
+
+test('Host owner binding and live Agent lifecycle methods live in the lifecycle module', async () => {
+  const [host, lifecycle] = await Promise.all([
+    readFile(new URL('../index.js', import.meta.url), 'utf8'),
+    readFile(new URL('../session-agent-lifecycle.js', import.meta.url), 'utf8'),
+  ])
+  for (const method of ['installAgentHandleTracking', 'installSessionControllerAgentControllerHook', 'captureOwnerServices', 'disposeLiveAgent', 'detachSession']) {
+    assert.ok(lifecycle.includes(method + '('), method + ' must be in the lifecycle module')
+    if (['disposeLiveAgent', 'detachSession'].includes(method)) {
+      assert.ok(!host.includes(' ' + method + '('), method + ' must not remain in index.js')
+    }
+  }
+  assert.ok(host.includes('captureOwnerServices(ctx)'))
+  assert.ok(host.includes('createSessionAgentLifecycleMethods({'))
+  assert.ok(lifecycle.includes('handle.dispose()'))
+  assert.ok(lifecycle.includes('sessionController'))
 })
