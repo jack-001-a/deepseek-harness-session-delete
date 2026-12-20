@@ -27,6 +27,7 @@ const sourceRoots = [
   'session-trash-maintenance.js',
   'session-trash-transactions.js',
   'session-delete-transactions.js',
+  'session-capabilities.js',
   'scripts',
   'test',
 ]
