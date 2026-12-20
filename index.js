@@ -376,10 +376,6 @@ class SessionDeleteService {
 
 
   /**
-   * Remove one session from the live session and agent stores.
-   * @param sessionId - durable Session identity.
-   */
-  /**
    * Drop the stored projection-cache record of one session.
    *
    * A live session's disposal checkpoint is written asynchronously right after
