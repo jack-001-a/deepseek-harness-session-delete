@@ -23,6 +23,8 @@ const sourceRoots = [
   'attachment-tracking.js',
   'session-controller-agent-registry.js',
   'session-artifacts.js',
+  'session-artifact-locator.js',
+  'session-artifact-operations.js',
   'session-workspace-accounting.js',
   'session-lock.js',
   'session-audit.js',
@@ -123,6 +125,7 @@ if (manifest) {
   const packageFiles = Array.isArray(manifest.files) ? manifest.files : []
   const requiredPackageFiles = [
     'index.js', 'client.js', 'cordis.patch.yml', 'locale/*.json', 'icon.svg',
+    'session-artifact-locator.js', 'session-artifact-operations.js',
     'README.md', 'CHANGELOG.md', 'LICENSE', 'CONTRIBUTING.md', 'SECURITY.md', 'docs/**',
   ]
   for (const path of requiredPackageFiles) {
