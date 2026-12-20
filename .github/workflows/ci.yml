@@ -76,6 +76,7 @@ jobs:
             'session-lock.js',
             'session-audit.js',
             'session-filesystem.js',
+            'session-trash-index.js',
             'index.js',
             'client.js',
             'cordis.patch.yml',
