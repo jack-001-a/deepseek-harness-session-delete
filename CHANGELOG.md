@@ -13,6 +13,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Extract standard and permanent Session deletion transaction entrypoints and commit orchestration into session-delete-transactions.js; preserve Host lifecycle ordering and fail-soft post-commit cleanup.
 - Extract Trash restore/purge transaction orchestration, interrupted-move recovery, and pending-restore handling into session-trash-transactions.js; preserve Session locking, Host prototype methods, and existing commit order.
 - Extract workspace membership/order/pin/archive capture and replay plus restored-session notifications into session-workspace-accounting.js; preserve Host transaction ordering and fail-soft behavior.
 - Extract Session artifact resolution, Trash relocation, cross-device moves and bounded removal retries into session-artifacts.js; keep transaction ordering, workspace accounting and Remote behavior on the Host service.

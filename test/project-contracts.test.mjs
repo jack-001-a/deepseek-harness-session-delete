@@ -117,6 +117,7 @@ test('all runtime modules are included in the npm package allowlist', async () =
     'session-trash-index.js',
     'session-trash-maintenance.js',
     'session-trash-transactions.js',
+    'session-delete-transactions.js',
     'client.js',
   ]) {
     assert.ok(manifest.files.includes(file), file + ' must be shipped in the npm archive')
@@ -159,4 +160,18 @@ test('Trash mutation methods live in the extracted Host transaction module', asy
   assert.ok(host.includes('createTrashTransactionMethods({'))
   assert.ok(host.includes("method: 'restore'"))
   assert.ok(host.includes("method: 'purge'"))
+})
+
+test('Session delete transaction methods live in the extracted Host module', async () => {
+  const [host, transactions] = await Promise.all([
+    readFile(new URL('../index.js', import.meta.url), 'utf8'),
+    readFile(new URL('../session-delete-transactions.js', import.meta.url), 'utf8'),
+  ])
+  for (const method of ['delete', 'deletePermanently', 'runDelete']) {
+    assert.ok(transactions.includes('async ' + method + '('), method + ' must be in the delete transaction module')
+    assert.ok(!host.includes('async ' + method + '('), method + ' must not remain in index.js')
+  }
+  assert.ok(host.includes('createDeleteTransactionMethods({'))
+  assert.ok(host.includes("method: 'delete'"))
+  assert.ok(host.includes("method: 'deletePermanently'"))
 })
