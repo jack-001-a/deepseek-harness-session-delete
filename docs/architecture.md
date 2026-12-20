@@ -2,8 +2,8 @@
 
 This document describes the current implementation across index.js and its
 Host modules (session-filesystem.js, session-lock.js, session-audit.js,
-attachment-cleanup.js and session-controller-agent-registry.js), plus
-client.js (browser UI). It is
+session-trash-index.js, attachment-cleanup.js and
+session-controller-agent-registry.js), plus client.js (browser UI). It is
 intended to make the safety boundaries reviewable before either side is changed.
 
 ## Responsibilities
@@ -19,6 +19,7 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Workspace state | index.js | Captures and releases membership, order, pin and archive state; replays it on restore |
 | Session-list projection | index.js | Retains cached row/title metadata while Trash is recoverable; clears it only after irreversible removal |
 | Recovery | index.js | Reconciles interrupted Trash/restore transactions at startup and on later operations |
+| Trash index | session-trash-index.js | Reads bounded manifests, recovers interrupted moves and maintains the in-memory Trash projection |
 | Audit | session-audit.js | Appends bounded metadata-only JSONL records with descriptor/path validation; conversation content is never copied into the trail |
 
 The browser calls sessionDelete/describe, delete, restore, purge and
