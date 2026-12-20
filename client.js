@@ -1455,8 +1455,13 @@ window.__ModuleLoader__.load({
             setDialogComponents(components)
             setChunkLoadError(false)
           })
-          .catch(() => {
-            if (!cancelled) setChunkLoadError(true)
+          .catch((failure) => {
+            if (!cancelled) {
+              // Keep the UI fail-closed, but retain the loader/factory cause in
+              // the Host console so a broken package-local chunk is diagnosable.
+              console.warn(`${LOG_PREFIX} dialog chunk load failed:`, failure)
+              setChunkLoadError(true)
+            }
           })
         return () => {
           cancelled = true
