@@ -54,13 +54,13 @@ export function createSessionLockMethods({
       ? dirname(canonicalAnchor)
       : canonicalAnchor
     return join(parent, '.session-delete-locks')
-  }
+  },
 
   /** A filesystem-safe, fixed-length lock name for an arbitrary session id. */
   async processLockPath(sessionId) {
     const key = createHash('sha256').update(sessionId).digest('hex')
     return join(await this.processLockRoot(), `${key}.lock`)
-  }
+  },
 
   /** Whether a PID is still present on this host; uncertain errors fail safe. */
   isProcessAlive(pid) {
@@ -71,7 +71,7 @@ export function createSessionLockMethods({
     } catch (error) {
       return error?.code === 'ESRCH' ? false : true
     }
-  }
+  },
 
   /** Read and validate lock metadata without treating malformed state as stale. */
   async readProcessLockOwner(lockPath) {
@@ -121,7 +121,7 @@ export function createSessionLockMethods({
       owner.token.length === 0
     ) return undefined
     return owner
-  }
+  },
 
   /**
    * Acquire a cross-process session lock using atomic mkdir.
@@ -133,7 +133,7 @@ export function createSessionLockMethods({
    */
   async acquireProcessLock(sessionId) {
     return this.acquireProcessLockAt(await this.processLockPath(sessionId), sessionId)
-  }
+  },
 
   /**
    * Acquire one named cross-process lock using the same fail-closed protocol
@@ -297,7 +297,7 @@ export function createSessionLockMethods({
       }
       await delay(PROCESS_LOCK_POLL_MS)
     }
-  }
+  },
 
   /** Run a session mutation while holding its cross-process filesystem lock. */
   async withProcessLock(sessionId, run) {
@@ -307,7 +307,7 @@ export function createSessionLockMethods({
     } finally {
       await release()
     }
-  }
+  },
 
   /** Serialize audit append-and-trim across every process sharing the store. */
   async withAuditLock(run) {
@@ -318,7 +318,7 @@ export function createSessionLockMethods({
     } finally {
       await release()
     }
-  }
+  },
 
   /**
    * Acquire the Host's native single-writer handle when this persistence
@@ -386,7 +386,7 @@ export function createSessionLockMethods({
       `sessionDelete: another Harness writer still owns session "${sessionId}"; nothing was removed`,
       { sessionId, reason: 'write-owned', attempts: REMOVE_ATTEMPTS },
     )
-  }
+  },
 
   /** Release a Host-native write handle after the artifact has left its store path. */
   async releaseHostWriteHandle(handle, sessionId) {
