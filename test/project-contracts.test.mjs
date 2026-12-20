@@ -1,6 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 
+import { readFile } from 'node:fs/promises'
 import { isPinnedActionReference } from '../scripts/project-contracts.mjs'
 
 test('accepts a marketplace action pinned to a full commit SHA', () => {
@@ -99,4 +100,21 @@ test('requires exported files to be covered by the npm files allowlist', async (
   assert.equal(isPackageExportIncluded('./index.js', ['client.js', 'docs/**']), false)
   assert.equal(isPackageExportIncluded('./private.js', ['docs/**']), false)
   assert.equal(isPackageExportIncluded('../outside.js', ['../**']), false)
+})
+
+
+test('README compatibility statements match the package runtime contract in both languages', async () => {
+  const [manifestText, readme] = await Promise.all([
+    readFile(new URL('../package.json', import.meta.url), 'utf8'),
+    readFile(new URL('../README.md', import.meta.url), 'utf8'),
+  ])
+  const manifest = JSON.parse(manifestText)
+
+  assert.equal(manifest.engines.dsh, '>=0.3.0-rc.4 <0.4.0')
+  assert.equal(manifest.engines.node, '^24.22.3 || >=26.13.1')
+  assert.ok(readme.includes(`engines.dsh: ${manifest.engines.dsh}`))
+  assert.ok(readme.includes(`engines.node: ${manifest.engines.node}`))
+  assert.match(readme, /DSH 0\.2 and earlier are not\s+supported or tested/)
+  assert.match(readme, /不再支持或测试 DSH 0\.2 及更早版本/)
+  assert.doesNotMatch(readme, /当前支持范围从 `0\.2\.2-rc\.4` 起/)
 })
