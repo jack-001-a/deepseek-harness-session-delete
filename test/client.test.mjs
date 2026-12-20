@@ -456,9 +456,18 @@ function findById(node, id) {
   return found
 }
 
-/** Flush macrotasks so a resolved/rejected promise re-renders the form. */
-function settle() {
-  return new Promise((resolve) => setTimeout(resolve, 0))
+/**
+ * Drain the async UI boundary introduced by package-local dialog loading.
+ *
+ * Opening Trash can schedule two independent promise chains: the module
+ * loader registers/materializes client.dialogs.js, then the dialog requests
+ * its inventory. Each completed chain schedules a React render in the test
+ * adapter, so one timer turn is not enough to observe the committed tree.
+ */
+async function settle() {
+  for (let turn = 0; turn < 4; turn += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
 }
 
 /** Type one exact Session id and return the enabled single-item Purge button. */
