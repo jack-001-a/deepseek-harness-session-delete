@@ -222,7 +222,7 @@ test('Host metadata methods live in the extracted Host module', async () => {
     'listChildren',
   ]) {
     assert.ok(metadata.includes(method + '('), method + ' must be in the Host metadata module')
-    assert.ok(!host.includes('\\n  ' + method + '('), method + ' must not remain as a class method in index.js')
+    assert.ok(!host.includes('\n  ' + method + '('), method + ' must not remain as a class method in index.js')
   }
   assert.ok(host.includes('createSessionHostMetadataMethods({'))
   assert.ok(host.includes('this.readRetentionDays(config?.retentionDays)'))
