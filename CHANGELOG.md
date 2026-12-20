@@ -13,7 +13,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
-- Move the confirmation and Trash manager React components into an on-demand `client.dialogs.js` chunk; keep slot/RPC wiring in the Client entry and fail closed if the dialog chunk cannot load.
+- Split delete confirmation and Trash manager into independent on-demand `client.delete-dialog.js` and `client.trash-manager.js` chunks; opening one surface no longer downloads the other, and failed chunk loads remain fail-closed.
 
 - Split attachment cleanup into bounded reference inventory, upload/workspace ownership tracking, and the existing cross-Session cleanup transaction; preserve the `attachment-cleanup.js` import surface and fail-closed deletion checks.
 
