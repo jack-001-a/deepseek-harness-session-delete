@@ -1363,7 +1363,7 @@ window.__ModuleLoader__.load({
         let cancelled = false
         const answered =
           typeof describeDeletion === 'function'
-            ? describeDeletion()
+            ? describeDeletion(request.sessionId)
             : Promise.reject(new Error('sessionDelete/describe is unavailable'))
         answered.then(
           (info) => {
@@ -2520,11 +2520,17 @@ window.__ModuleLoader__.load({
           }
 
           /**
-           * Ask the Host which deletion mode the store supports.
+           * Ask the Host which deletion mode and file-cleanup capabilities
+           * apply to the requested conversation.
+           * @param sessionId - the Session being confirmed, when available.
            * @returns the describe answer.
            * @throws the Host failure, for the dialog to fall back on.
            */
-          const describeDeletion = async () => callRemote(ctx, 'describe', {})
+          const describeDeletion = async (sessionId) => callRemote(
+            ctx,
+            'describe',
+            typeof sessionId === 'string' ? { sessionId } : {},
+          )
           const listTrash = async () => callRemote(ctx, 'listTrash', {})
 
           /**

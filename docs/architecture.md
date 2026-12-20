@@ -25,6 +25,26 @@ only; do not add runtime dependencies without checking the local bundle
 resolution constraints described in the module header.
 
 
+## Attachment-cleanup capability preflight
+
+The browser passes the target Session ID to describe(sessionId). The Host
+only advertises chat-file cleanup after flushing and reading a complete,
+identity-unique Session inventory, verifying that the target is either stored
+or still live, confirming that no upload is pending, and checking that every
+other stored Session has no live Agent. The target Agent is excluded because
+the delete transaction owns its orderly disposal; another live Agent may still
+publish a reference to a shared attachment or workspace file.
+
+This is a read-only capability preflight, not a lock or a deletion guarantee.
+The UI uses it to avoid showing a checkbox that is already known to be
+unavailable. prepareAttachmentCleanup() repeats the authoritative checks
+under the per-session operation lock, takes write handles for other Sessions,
+and verifies that the inventory did not change before unlinking anything.
+Missing IDs, duplicate IDs, pending uploads, unreadable inventories, or Host
+services that cannot prove idleness all disable the option. Calls to
+describe() without a Session ID (for example, the Trash footer) intentionally
+do not advertise per-Session file cleanup.
+
 ## Live Agent ownership
 
 DSH 0.3 can expose different Cordis-injected `AgentRegistry` instances to

@@ -2966,13 +2966,65 @@ class SessionDeleteService {
   }
 
   /**
+   * Check whether the target can be safely cleaned without disrupting another
+   * active Session. This is a read-only preflight; prepareFileCleanup repeats
+   * the inventory and acquires write handles immediately before deletion.
+   *
+   * @param sessionId - the Session whose files may be removed.
+   * @param persistence - the Host Session persistence provider.
+   * @returns whether a complete, idle reference inventory can be established.
+   */
+  async canDescribeChatFileCleanup(sessionId, persistence) {
+    const services = this[OWNER_SERVICES]
+    const agents = services.agents
+    const tracker = services.fileUploadTracker
+    if (typeof sessionId !== 'string' || sessionId.length === 0
+      || typeof persistence?.flush !== 'function'
+      || typeof persistence?.list !== 'function'
+      || typeof agents?.get !== 'function'
+      || typeof tracker?.pendingFor !== 'function') return false
+
+    try {
+      await persistence.flush()
+      const snapshots = await persistence.list()
+      if (!Array.isArray(snapshots)) return false
+
+      const sessionIds = new Set()
+      for (const snapshot of snapshots) {
+        const id = snapshot?.header?.id
+        if (typeof id !== 'string' || id.length === 0 || sessionIds.has(id)) return false
+        sessionIds.add(id)
+      }
+
+      // A new, not-yet-persisted target is valid only while the Host can still
+      // resolve its live Session. Otherwise the requested target is ambiguous.
+      if (!sessionIds.has(sessionId) && services.sessions?.get?.(sessionId) === undefined) return false
+
+      for (const id of sessionIds) {
+        const pendingUploads = tracker.pendingFor(id)
+        if (!Number.isSafeInteger(pendingUploads) || pendingUploads < 0 || pendingUploads > 0) return false
+        // The target Agent is expected: deletion owns its orderly disposal.
+        // Any other active Agent could still publish a reference to shared files.
+        if (id !== sessionId && agents.get(id) !== undefined) return false
+      }
+      const targetPendingUploads = tracker.pendingFor(sessionId)
+      if (!Number.isSafeInteger(targetPendingUploads) || targetPendingUploads < 0 || targetPendingUploads > 0) return false
+      return true
+    } catch {
+      // An incomplete or changing inventory must never become a UI promise.
+      return false
+    }
+  }
+
+  /**
    * The facts the browser needs before it offers the action.
    *
    * The method reads the store's own root and the trash directory, so the
    * count it reports is the count on the disk rather than a cached guess.
+   * @param sessionId - the Session being confirmed, when called from its dialog.
    * @returns the capability description.
    */
-  async describe() {
+  async describe(sessionId) {
     const persistence = this[OWNER_SERVICES].sessionPersistence
     const canLocate = typeof persistence?.stat === 'function' && this.storeRoot() !== undefined
     const canVerifyStoreRoot = await this.hasVerifiableStoreRoot()
@@ -3010,11 +3062,10 @@ class SessionDeleteService {
       canListTrash: hasTrash,
       trashCount,
       canLocate,
-      // File cleanup requires a complete inventory across every stored Session.
-      // Any existing Trash entry makes that inventory ambiguous, so do not
-      // advertise the checkbox while recoverable conversations remain there.
-      // The delete path repeats this check under the operation lock to cover
-      // another process adding an entry after describe() returns.
+      // File cleanup is offered only when the Trash is empty, local-provider
+      // tracking is active, and the complete Session inventory contains no
+      // other live Agent or pending upload. The delete path repeats the full
+      // check and acquires write handles under the operation lock.
       canDeleteChatFiles: trashCount === 0
         && typeof this[OWNER_SERVICES].attachments?.root === 'string'
         && typeof this[OWNER_SERVICES].attachments?.imageHostPath === 'function'
@@ -3028,7 +3079,8 @@ class SessionDeleteService {
         && typeof this[OWNER_SERVICES].fs?.deleteFile === 'function'
         && typeof persistence?.open === 'function'
         && typeof persistence?.flush === 'function'
-        && typeof persistence?.list === 'function',
+        && typeof persistence?.list === 'function'
+        && await this.canDescribeChatFileCleanup(sessionId, persistence),
     }
   }
 
@@ -4398,6 +4450,9 @@ Object.defineProperty(SessionDeleteService.prototype, REMOTE_METHODS, {
       Object.freeze({
         method: 'describe',
         invocation: Object.freeze({ kind: 'direct' }),
+        resources: Object.freeze({
+          session: (sessionId) => (typeof sessionId === 'string' ? sessionId : undefined),
+        }),
       }),
       Object.freeze({
         method: 'restore',

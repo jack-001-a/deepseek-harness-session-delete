@@ -1468,13 +1468,13 @@ test('the dialog asks the host for the deletion mode exactly once', async () => 
   })
   const calls = []
   renderDialog(registrations, dictionaries, React, 'en', {
-    describeDeletion: async () => {
-      calls.push('describe')
+    describeDeletion: async (sessionId) => {
+      calls.push(['describe', sessionId])
       return DESCRIBE_TRASH
     },
   })
   await settle()
-  assert.deepEqual(calls, ['describe'])
+  assert.deepEqual(calls, [['describe', REQUEST.sessionId]])
   assert.deepEqual(services.rpcCall, undefined, 'the stubbed describe never reaches the host')
 })
 
@@ -1483,8 +1483,12 @@ test('describeDeletion asks the host for the store description', async () => {
   const { registrations, services } = applyPlugin(plugin, {
     'sessionDelete/describe': () => ({ ok: true, value: DESCRIBE_TRASH }),
   })
-  const info = await registrations['shell.overlay'].spec.inject().describeDeletion()
-  assert.deepEqual(services.rpcCall, ['/api', 'sessionDelete/describe', { args: {} }])
+  const info = await registrations['shell.overlay'].spec.inject().describeDeletion('session-capability-target')
+  assert.deepEqual(services.rpcCall, [
+    '/api',
+    'sessionDelete/describe',
+    { args: { sessionId: 'session-capability-target' } },
+  ])
   assert.equal(info.mode, 'trash')
 })
 
