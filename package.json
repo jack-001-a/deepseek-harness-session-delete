@@ -63,6 +63,7 @@
     "session-audit.js",
     "session-filesystem.js",
     "session-trash-index.js",
+    "session-trash-maintenance.js",
     "index.js",
     "client.js",
     "cordis.patch.yml",
