@@ -110,7 +110,6 @@ export function createAuditMethods() {
     } catch (error) {
       this[OWNER_SERVICES].logger?.warn('sessionDelete: writing the audit trail failed: ' + String(error))
     }
-  }
   },
 
   async trimAudit(file) {
@@ -183,5 +182,6 @@ export function createAuditMethods() {
     } finally {
       await handle?.close().catch(() => {})
     }
-  }  }
+  }
+  }
 }
