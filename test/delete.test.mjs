@@ -59,6 +59,7 @@ function harness(options = {}) {
     list: options.list ?? (async () => []),
   }
   if (typeof options.open === 'function') persistence.open = options.open
+  if (typeof options.flush === 'function') persistence.flush = options.flush
   const registry = options.registry ?? {
     list: () => [],
     unpinSession: async () => {},
@@ -2723,6 +2724,56 @@ test('describe reports the capabilities of the store', async () => {
   assert.equal(described.mode, 'trash')
   assert.equal(described.canRestore, true)
   assert.equal(typeof deleted.trashId, 'string')
+})
+
+test('describe withholds chat-file cleanup while another Session is active', async (t) => {
+  const store = await makeStore()
+  t.after(() => rm(store.base, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }))
+
+  const activeSessions = new Set(['session-other'])
+  const fileUploads = {
+    upload: async () => ({}),
+    uploadStream: async () => ({}),
+    uploadImageStream: async () => ({}),
+  }
+  const fileSystem = {
+    resolve: async (path) => path,
+    contains: () => true,
+    stat: async () => undefined,
+    writeText: async () => ({}),
+    writeBytes: async () => ({}),
+    editText: async () => ({}),
+    patchText: async () => ({}),
+    deleteFile: async () => ({}),
+    moveFile: async () => ({}),
+  }
+  const h = harness({
+    ...storedTarget(store),
+    list: async () => [
+      { header: { id: SESSION_ID } },
+      { header: { id: 'session-other' } },
+    ],
+    open: async () => ({ read: async () => ({ events: [] }), close: async () => {} }),
+    flush: async () => {},
+    services: {
+      agents: { get: (id) => activeSessions.has(id) ? { id } : undefined },
+      fileUploads,
+      attachments: {
+        root: join(store.base, 'attachments'),
+        imageHostPath: () => undefined,
+        fileHostPath: () => undefined,
+      },
+      fs: fileSystem,
+    },
+  })
+
+  const blocked = await h.service.describe(SESSION_ID)
+  assert.equal(blocked.canDeleteChatFiles, false, 'another live Agent must suppress the file-cleanup option')
+
+  activeSessions.delete('session-other')
+  activeSessions.add(SESSION_ID)
+  const targetOnly = await h.service.describe(SESSION_ID)
+  assert.equal(targetOnly.canDeleteChatFiles, true, 'the target Agent is allowed because deletion disposes it first')
 })
 
 test('describe reports a permanent store without a trash', async () => {
