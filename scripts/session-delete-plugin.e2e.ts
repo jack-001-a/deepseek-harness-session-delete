@@ -429,9 +429,9 @@ it('deletes from the real session menu, then restores through the real Trash man
     await trashPage.getByRole('button', { name: 'Close', exact: true }).click()
     await expectCount(trashPage, 0)
 
-    // After restoring, opt in from the same UI. Move-to-Trash must become
-    // unavailable, and the permanent action must physically remove both the
-    // uploaded attachment object and the generated workspace file.
+    // After restoring, ask the same UI whether cleanup is still safe.
+    // A live unrelated Session must keep the option hidden; when the Host can
+    // prove the inventory idle, opt-in cleanup must remove both owned files.
     await row.hover()
     const finalActions = row.getByRole('button', { name: 'Session actions for ' + sessionTitle })
     await finalActions.click()
