@@ -75,6 +75,7 @@
     "session-host-metadata.js",
     "index.js",
     "client.js",
+    "client.dialogs.js",
     "cordis.patch.yml",
     "locale/*.json",
     "icon.svg",

@@ -15,8 +15,8 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Area | Owner | Responsibility |
 |---|---|---|
 | Session selection | client.js | Adds the sidebar menu action and row action; captures the selected session id and display title |
-| Confirmation | client.js | Asks the Host for capabilities, explains Trash vs. permanent mode, confirms the target, and reports the result |
-| Trash manager | client.js | Lists path-free Host Trash entries from the sidebar footer, searches saved titles and session IDs, supports individual and bulk restore/purge, and guards destructive actions |
+| Confirmation | client.dialogs.js (lazy chunk) | Asks the Host for capabilities, explains Trash vs. permanent mode, confirms the target, and reports the result |
+| Trash manager | client.dialogs.js (lazy chunk) | Lists path-free Host Trash entries from the sidebar footer, searches saved titles and session IDs, supports individual and bulk restore/purge, and guards destructive actions |
 | Persistence orchestration | index.js | Owns the Host service shell and Remote method descriptors |
 | Agent/Session lifecycle | session-agent-lifecycle.js | Captures the owning Host scope, observes public AgentHandles and performs exact owner disposal or Session detachment |
 | Host metadata | session-host-metadata.js | Bounds Trash retention, releases attachment owners after purge, clears stale Session-list projection rows and enumerates capped child-session metadata |
@@ -36,6 +36,14 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Upload/workspace tracking | attachment-tracking.js | Tracks pending upload receipts and Session-created/used workspace files without guessing file ownership |
 | Attachment cleanup transaction | attachment-cleanup.js | Pins other Sessions, builds a cross-Session reference inventory, and verifies provider paths, digests and hard-link identity before unlinking |
 | Audit | session-audit.js | Appends bounded metadata-only JSONL records with descriptor/path validation; conversation content is never copied into the trail |
+
+
+The Client entry remains a small lifecycle/RPC adapter. The confirmation and
+Trash React components are registered as the package-local
+`client.dialogs.js` chunk and fetched through `require.async()` only when one
+of those surfaces opens. The entry renders an accessible loading state while
+the chunk arrives; a chunk failure leaves every destructive action unavailable
+and offers retry/close rather than falling back to an incomplete dialog.
 
 The browser calls sessionDelete/describe, delete, restore, purge and
 listTrash through the Host API Gateway. A footer action in the sidebar opens

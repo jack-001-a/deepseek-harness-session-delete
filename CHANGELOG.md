@@ -13,6 +13,8 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Move the confirmation and Trash manager React components into an on-demand `client.dialogs.js` chunk; keep slot/RPC wiring in the Client entry and fail closed if the dialog chunk cannot load.
+
 - Split attachment cleanup into bounded reference inventory, upload/workspace ownership tracking, and the existing cross-Session cleanup transaction; preserve the `attachment-cleanup.js` import surface and fail-closed deletion checks.
 
 - Extract retention bounds, post-purge attachment-owner notification, projection-cache cleanup and capped child-session enumeration into session-host-metadata.js; preserve Host prototype behavior and fail-soft cleanup semantics.
