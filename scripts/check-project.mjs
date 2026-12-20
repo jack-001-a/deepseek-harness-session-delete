@@ -29,6 +29,7 @@ const sourceRoots = [
   'session-delete-transactions.js',
   'session-capabilities.js',
   'session-agent-lifecycle.js',
+  'session-host-metadata.js',
   'scripts',
   'test',
 ]

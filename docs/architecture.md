@@ -4,7 +4,7 @@ This document describes the current implementation across index.js and its
 Host modules (session-artifacts.js, session-workspace-accounting.js,
 session-trash-transactions.js, session-delete-transactions.js,
 session-capabilities.js, session-agent-lifecycle.js,
-session-filesystem.js, session-lock.js, session-audit.js,
+session-host-metadata.js, session-filesystem.js, session-lock.js, session-audit.js,
 session-trash-index.js, session-trash-maintenance.js, attachment-cleanup.js
 and session-controller-agent-registry.js), plus client.js (browser UI). It is
 intended to make the safety boundaries reviewable before either side is changed.
@@ -18,6 +18,7 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Trash manager | client.js | Lists path-free Host Trash entries from the sidebar footer, searches saved titles and session IDs, supports individual and bulk restore/purge, and guards destructive actions |
 | Persistence orchestration | index.js | Owns the Host service shell and Remote method descriptors |
 | Agent/Session lifecycle | session-agent-lifecycle.js | Captures the owning Host scope, observes public AgentHandles and performs exact owner disposal or Session detachment |
+| Host metadata | session-host-metadata.js | Bounds Trash retention, releases attachment owners after purge, clears stale Session-list projection rows and enumerates capped child-session metadata |
 | Session capabilities | session-capabilities.js | Reports store/Trash capabilities and fails closed before advertising or preparing optional attachment cleanup |
 | Delete transactions | session-delete-transactions.js | Orchestrates live/stored deletion, preflight, irreversible artifact commit and fail-soft post-commit cleanup |
 | Trash transactions | session-trash-transactions.js | Serializes restore/purge with deletion, verifies interrupted moves, restores artifacts and records pending accounting recovery |
@@ -26,7 +27,7 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Cross-process coordination | session-lock.js | Owns the per-session filesystem lock, audit lock and Host-native Session write lease |
 | Workspace transaction orchestration | index.js | Calls workspace capture/release/replay at the existing delete/restore commit points |
 | Workspace accounting | session-workspace-accounting.js | Snapshots membership/order/pin/archive state, restores it best-effort, and announces the restored Session |
-| Session-list projection | index.js | Retains cached row/title metadata while Trash is recoverable; clears it only after irreversible removal |
+| Session-list projection | session-host-metadata.js | Retains cached row/title metadata while Trash is recoverable; clears it only after irreversible removal |
 | Recovery | index.js | Reconciles interrupted Trash/restore transactions at startup and on later operations |
 | Trash index | session-trash-index.js | Reads bounded manifests and maintains the in-memory Trash projection |
 | Trash maintenance | session-trash-maintenance.js | Replays committed Trash/restore transactions at startup and runs bounded retention purges |

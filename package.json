@@ -70,6 +70,7 @@
     "session-delete-transactions.js",
     "session-capabilities.js",
     "session-agent-lifecycle.js",
+    "session-host-metadata.js",
     "index.js",
     "client.js",
     "cordis.patch.yml",

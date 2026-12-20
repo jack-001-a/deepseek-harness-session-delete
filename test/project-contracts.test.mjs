@@ -120,6 +120,7 @@ test('all runtime modules are included in the npm package allowlist', async () =
     'session-delete-transactions.js',
     'session-capabilities.js',
     'session-agent-lifecycle.js',
+    'session-host-metadata.js',
     'client.js',
   ]) {
     assert.ok(manifest.files.includes(file), file + ' must be shipped in the npm archive')
@@ -206,4 +207,25 @@ test('Host owner binding and live Agent lifecycle methods live in the lifecycle 
   assert.ok(host.includes('createSessionAgentLifecycleMethods({'))
   assert.ok(lifecycle.includes('handle.dispose()'))
   assert.ok(lifecycle.includes('sessionController'))
+})
+
+
+test('Host metadata methods live in the extracted Host module', async () => {
+  const [host, metadata] = await Promise.all([
+    readFile(new URL('../index.js', import.meta.url), 'utf8'),
+    readFile(new URL('../session-host-metadata.js', import.meta.url), 'utf8'),
+  ])
+  for (const method of [
+    'releaseAttachmentOwnersAfterPurge',
+    'readRetentionDays',
+    'removeProjectionCache',
+    'listChildren',
+  ]) {
+    assert.ok(metadata.includes(method + '('), method + ' must be in the Host metadata module')
+    assert.ok(!host.includes('\\n  ' + method + '('), method + ' must not remain as a class method in index.js')
+  }
+  assert.ok(host.includes('createSessionHostMetadataMethods({'))
+  assert.ok(host.includes('this.readRetentionDays(config?.retentionDays)'))
+  assert.ok(metadata.includes('CACHE_ATTEMPTS = 4'))
+  assert.ok(metadata.includes('CHILD_LIMIT = 100'))
 })
