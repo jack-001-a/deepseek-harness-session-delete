@@ -16,6 +16,7 @@ const root = fileURLToPath(new URL('../', import.meta.url))
 const sourceRoots = [
   'index.js',
   'client.js',
+  'client.dialogs.js',
   'attachment-cleanup.js',
   'attachment-reference-inventory.js',
   'attachment-tracking.js',

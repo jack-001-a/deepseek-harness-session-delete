@@ -155,6 +155,9 @@ function mount(Component, props) {
 }
 
 let cachedDefinition
+let cachedChunkRegistration
+let pendingChunkImport
+const pendingDialogForms = new Set()
 
 /**
  * Load the bundle once (the module loader fires on the first import only).
@@ -167,7 +170,8 @@ async function loadPlugin(options = {}) {
     globalThis.window = {
       __ModuleLoader__: {
         load: (loaded) => {
-          cachedDefinition = loaded
+          if (typeof loaded.chunk === 'string') cachedChunkRegistration = loaded
+          else cachedDefinition = loaded
         },
       },
     }
@@ -183,6 +187,7 @@ async function loadPlugin(options = {}) {
     Modal: 'Modal',
     Tooltip: 'Tooltip',
   }
+  const chunkRequests = []
   const require = (spec) => {
     if (spec === 'react') return React
     if (spec === '@deepseek-ai/dsh-client-ui-primitives') {
@@ -192,7 +197,21 @@ async function loadPlugin(options = {}) {
     }
     throw new Error(`unexpected require: ${spec}`)
   }
-  return { plugin: cachedDefinition.factory(require), React }
+  require.async = async (spec) => {
+    chunkRequests.push(spec)
+    if (spec !== './client.dialogs.js') throw new Error(`unexpected async require: ${spec}`)
+    if (options.chunkFailure === true) throw new Error('simulated dialog chunk transport failure')
+    if (cachedChunkRegistration === undefined) {
+      pendingChunkImport ??= import('../client.dialogs.js').then(() => {
+        assert.ok(cachedChunkRegistration, 'client.dialogs.js must register its package-local chunk')
+        return cachedChunkRegistration
+      })
+    }
+    const registration = cachedChunkRegistration ?? await pendingChunkImport
+    assert.ok(registration, 'client.dialogs.js must register its package-local chunk')
+    return registration.factory(require)
+  }
+  return { plugin: cachedDefinition.factory(require), React, chunkRequests }
 }
 
 /**
@@ -327,9 +346,31 @@ function renderDialog(registrations, dictionaries, React, locale, options = {}) 
     updateTrashCount: options.updateTrashCount ?? injected.updateTrashCount,
     t: makeT(dictionaries, locale),
   })
-  assert.ok(outer.tree, 'the dialog entry must render the inner form for a pending request')
-  const form = mount(outer.tree.type, outer.tree.props)
-  return { form, pending, injected }
+  assert.ok(outer.tree, 'the dialog entry must render a modal or loading state for a pending request')
+  // The entry first renders a safe loading dialog while the package-local UI
+  // chunk arrives. Resolve the currently selected component lazily so tests
+  // observe the same remount boundary as the browser.
+  let inner
+  let innerType
+  const form = {
+    get tree() {
+      const element = outer.tree
+      const componentName = typeof element?.type === 'function' ? element.type.name : undefined
+      // Do not mount the temporary HostDialog loading state. Its props must
+      // follow the outer owner until the chunk resolves or fails.
+      if (componentName === 'DeleteConfirmForm' || componentName === 'TrashManagerDialog') {
+        if (inner === undefined || innerType !== element.type) {
+          innerType = element.type
+          inner = mount(element.type, element.props)
+        }
+        pendingDialogForms.delete(form)
+        return inner.tree
+      }
+      return element
+    },
+  }
+  pendingDialogForms.add(form)
+  return { form, outer, pending, injected }
 }
 
 /** Read the body/footer content supplied through the Host Modal's props. */
@@ -428,9 +469,34 @@ function findById(node, id) {
   return found
 }
 
-/** Flush macrotasks so a resolved/rejected promise re-renders the form. */
-function settle() {
-  return new Promise((resolve) => setTimeout(resolve, 0))
+/**
+ * Drain the async UI boundary introduced by package-local dialog loading.
+ *
+ * Opening Trash can schedule two independent promise chains: the module
+ * loader registers/materializes client.dialogs.js, then the dialog requests
+ * its inventory. Each completed chain schedules a React render in the test
+ * adapter, so one timer turn is not enough to observe the committed tree.
+ */
+async function settle() {
+  // Effects start their promise chains after the current render microtask.
+  await Promise.resolve()
+  // Await the module-registration operation itself, not just an arbitrary
+  // number of timer turns.
+  if (pendingChunkImport !== undefined) await pendingChunkImport.catch(() => {})
+  for (let turn = 0; turn < 4; turn += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
+
+  // The real React renderer mounts the lazy component as soon as the outer
+  // owner commits it. The lightweight test adapter needs that mount made
+  // explicit; it then runs the component's own effects (describe/listTrash).
+  for (const form of [...pendingDialogForms]) {
+    void form.tree
+    pendingDialogForms.delete(form)
+  }
+  for (let turn = 0; turn < 4; turn += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 0))
+  }
 }
 
 /** Type one exact Session id and return the enabled single-item Purge button. */
@@ -2327,4 +2393,33 @@ test('confirmDelete leaves a different conversation open', async () => {
   services.uiSession = { current: { value: { key: 'session-other' } } }
   await registrations['shell.overlay'].spec.inject().confirmDelete({ ...REQUEST })
   assert.equal(services.started, undefined)
+})
+
+
+test('the dialog UI loads from a package-local chunk on demand', async () => {
+  const { plugin, React, chunkRequests } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  assert.deepEqual(chunkRequests, [])
+  const { form } = renderDialog(registrations, dictionaries, React, 'en')
+  await settle()
+  assert.deepEqual(chunkRequests, ['./client.dialogs.js'])
+  const dialogTree = form.tree
+  assert.equal(dialogTree.type?.name, 'HostDialog')
+  assert.match(dialogTree.props.titleId, /session-a-title$/)
+  assert.ok(footerButtons(form).length > 0)
+})
+
+test('a failed dialog chunk load never exposes a destructive action', async () => {
+  const { plugin, React } = await loadPlugin({ chunkFailure: true })
+  const { registrations, dictionaries, services } = applyPlugin(plugin)
+  const { form } = renderDialog(registrations, dictionaries, React, 'en')
+  await settle()
+  assert.equal(
+    form.tree.props.description,
+    'The confirmation interface could not be loaded. No deletion was attempted.',
+  )
+  assert.ok(findByRole(form, 'alert'))
+  assert.equal(services.rpcCalls.length, 0, 'a UI chunk failure must not issue a Host mutation')
+  const buttons = footerButtons(form)
+  assert.deepEqual(buttons.map(text), ['Close', 'Refresh'])
 })

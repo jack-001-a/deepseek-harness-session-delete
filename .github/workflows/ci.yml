@@ -89,6 +89,7 @@ jobs:
             'session-host-metadata.js',
             'index.js',
             'client.js',
+            'client.dialogs.js',
             'cordis.patch.yml',
             'locale/en.json',
             'locale/zh.json',
