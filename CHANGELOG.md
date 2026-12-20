@@ -13,6 +13,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Extract cross-process lock coordination and native Session write-handle management from the Host service into a dedicated runtime module; preserve the Host method contract and include every runtime module in syntax/package checks.
 - Require the DSH 0.3 public `SessionPersistence.stat().location` and `config.root` contract; remove the obsolete 0.2 `locate()` and top-level `root` fallbacks.
 - Require the structured `contextMenus` service and remove the legacy React Session-menu Slot and its unused menu-item adapter.
 - Restrict runtime compatibility and real Harness integration CI to the pinned DSH 0.3.0-rc.4 baseline; align package, CI and publish Node.js engines with the upstream runtime.
