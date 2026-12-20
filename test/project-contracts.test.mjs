@@ -108,6 +108,8 @@ test('all runtime modules are included in the npm package allowlist', async () =
   for (const file of [
     'index.js',
     'attachment-cleanup.js',
+    'attachment-reference-inventory.js',
+    'attachment-tracking.js',
     'session-controller-agent-registry.js',
     'session-artifacts.js',
     'session-workspace-accounting.js',
@@ -228,4 +230,26 @@ test('Host metadata methods live in the extracted Host module', async () => {
   assert.ok(host.includes('this.readRetentionDays(config?.retentionDays)'))
   assert.ok(metadata.includes('CACHE_ATTEMPTS = 4'))
   assert.ok(metadata.includes('CHILD_LIMIT = 100'))
+})
+
+
+test('attachment cleanup keeps a stable facade over inventory and tracking modules', async () => {
+  const [facade, inventory, tracking] = await Promise.all([
+    readFile(new URL('../attachment-cleanup.js', import.meta.url), 'utf8'),
+    readFile(new URL('../attachment-reference-inventory.js', import.meta.url), 'utf8'),
+    readFile(new URL('../attachment-tracking.js', import.meta.url), 'utf8'),
+  ])
+  for (const symbol of ['AttachmentCleanupError', 'collectAttachmentReferences']) {
+    assert.ok(inventory.includes('export ' + (symbol === 'AttachmentCleanupError' ? 'class ' : 'function ') + symbol))
+    assert.ok(facade.includes('export { AttachmentCleanupError, collectAttachmentReferences }'))
+  }
+  for (const symbol of ['installFileUploadTracking', 'installFileSystemTracking', 'executeWorkspaceFileCleanup']) {
+    assert.ok(tracking.includes('export function ' + symbol) || tracking.includes('export async function ' + symbol))
+    assert.ok(facade.includes('export { executeWorkspaceFileCleanup, installFileSystemTracking, installFileUploadTracking }'))
+  }
+  assert.ok(inventory.includes('visited > 2_000_000'))
+  assert.ok(inventory.includes('depth > 128'))
+  assert.ok(tracking.includes('outcome.version'))
+  assert.ok(!facade.includes('export function installFileSystemTracking'))
+  assert.ok(!facade.includes('export function installFileUploadTracking'))
 })

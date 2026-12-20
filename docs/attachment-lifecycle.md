@@ -94,6 +94,24 @@ in Trash, the plugin attempts to return it to Trash before reporting the error.
 The completion summary and audit record include removed, shared, and
 unverifiable counts.
 
+## Implementation boundaries
+
+The implementation separates three responsibilities while keeping the public
+imports used by the Host and tests stable:
+
+- `attachment-reference-inventory.js` owns the bounded event-graph scanner,
+  digest/reference validation, and the shared `AttachmentCleanupError`.
+- `attachment-tracking.js` observes uploads and Harness FileSystem operations
+  to record staged receipts, creators, subsequent owners, and version changes.
+- `attachment-cleanup.js` coordinates the cross-Session inventory and performs
+  provider-root, canonical-path, content-digest, and hard-link checks before
+  deleting any object. It re-exports the inventory and tracking functions for
+  callers that use the original module path.
+
+These modules preserve the same conservative contract: tracking is provenance,
+not deletion authority; an incomplete inventory or unverifiable file remains
+untouched.
+
 ## Related design material
 
 The [reference-aware attachment GC RFC](attachment-gc-rfc.md) describes the
