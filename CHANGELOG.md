@@ -13,6 +13,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Extract Session artifact resolution, Trash relocation, cross-device moves and bounded removal retries into session-artifacts.js; keep transaction ordering, workspace accounting and Remote behavior on the Host service.
 - Extract startup Trash/restore reconciliation and bounded retention sweeping into session-trash-maintenance.js, preserving the existing Host transaction calls and audit behavior.
 - Extract Trash manifest scanning, interrupted-move recovery and in-memory Trash index maintenance into session-trash-index.js, keeping mutation transactions and startup recovery orchestration on the Host service.
 - Extract bounded filesystem reads, canonical path checks, Trash path validation, atomic metadata replacement and artifact-tree identity comparison into session-filesystem.js.
