@@ -116,6 +116,7 @@ test('all runtime modules are included in the npm package allowlist', async () =
     'session-filesystem.js',
     'session-trash-index.js',
     'session-trash-maintenance.js',
+    'session-trash-transactions.js',
     'client.js',
   ]) {
     assert.ok(manifest.files.includes(file), file + ' must be shipped in the npm archive')
@@ -136,4 +137,26 @@ test('README compatibility statements match the package runtime contract in both
   assert.match(readme, /DSH 0\.2 and earlier are not\s+supported or tested/)
   assert.match(readme, /不再支持或测试 DSH 0\.2 及更早版本/)
   assert.doesNotMatch(readme, /当前支持范围从 `0\.2\.2-rc\.4` 起/)
+})
+
+test('Trash mutation methods live in the extracted Host transaction module', async () => {
+  const [host, transactions] = await Promise.all([
+    readFile(new URL('../index.js', import.meta.url), 'utf8'),
+    readFile(new URL('../session-trash-transactions.js', import.meta.url), 'utf8'),
+  ])
+  for (const method of [
+    'restore',
+    'purge',
+    'runTrashOperation',
+    'discardUnstartedTrashEntry',
+    'runRestore',
+    'markRestorePending',
+    'runPurge',
+  ]) {
+    assert.match(transactions, new RegExp('async ' + method + '\\\\('))
+    assert.doesNotMatch(host, new RegExp('async ' + method + '\\\\('))
+  }
+  assert.match(host, /createTrashTransactionMethods\\(/)
+  assert.match(host, /method: 'restore'/)
+  assert.match(host, /method: 'purge'/)
 })
