@@ -472,6 +472,8 @@ function findById(node, id) {
  * adapter, so one timer turn is not enough to observe the committed tree.
  */
 async function settle() {
+  // Effects start their promise chains after the current render microtask.
+  await Promise.resolve()
   // Await the module-registration operation itself, not just an arbitrary
   // number of timer turns. The dialog then starts its own inventory request.
   if (pendingChunkImport !== undefined) await pendingChunkImport.catch(() => {})
