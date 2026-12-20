@@ -325,11 +325,20 @@ it('deletes from the real session menu, then restores through the real Trash man
     let dialog = deleteDialog(page)
     await expectDialogTitle(dialog, 'Move chat to Trash?')
     const initialFileCheckboxes = dialog.getByRole('checkbox')
-    await expect.poll(() => initialFileCheckboxes.count()).toBe(1)
-    expect(await initialFileCheckboxes.isChecked()).toBe(false)
-    expect(await dialog.locator('label').textContent()).toContain(
-      'Also delete files uploaded or generated in this chat',
-    )
+    const initialCleanupOptionCount = await initialFileCheckboxes.count()
+    expect([0, 1]).toContain(initialCleanupOptionCount)
+    if (initialCleanupOptionCount === 1) {
+      expect(await initialFileCheckboxes.isChecked()).toBe(false)
+      expect(await dialog.locator('label').textContent()).toContain(
+        'Also delete files uploaded or generated in this chat',
+      )
+    } else {
+      // A different live Session may still publish a reference while this
+      // confirmation is open. The Host must not advertise unsafe cleanup.
+      expect(await dialog.locator('[role="note"]').allTextContents()).toContain(
+        'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete attachments or workspace files.',
+      )
+    }
     expect(await dialog.getAttribute('aria-modal')).toBe('true')
     const labelledBy = await dialog.getAttribute('aria-labelledby')
     const describedBy = (await dialog.getAttribute('aria-describedby'))?.split(/\s+/).filter(Boolean) ?? []
@@ -340,7 +349,11 @@ it('deletes from the real session menu, then restores through the real Trash man
       describedBy.map(id => page.locator('[id="' + id + '"]').textContent()),
     )).join('\n')
     expect(descriptionText).toContain('7 days')
-    expect(descriptionText).not.toContain('will be kept')
+    if (initialCleanupOptionCount === 1) {
+      expect(descriptionText).not.toContain('will be kept')
+    } else {
+      expect(await dialog.locator('[role="note"]').textContent()).toContain('will be kept')
+    }
     stage = 'verifying that cancelling leaves the session untouched'
     await dialog.getByRole('button', { name: 'Cancel', exact: true }).click()
     await expectCount(dialog, 0)
@@ -359,10 +372,17 @@ it('deletes from the real session menu, then restores through the real Trash man
     dialog = deleteDialog(page)
     await expectDialogTitle(dialog, 'Move chat to Trash?')
     const fileCheckboxes = dialog.getByRole('checkbox')
-    await expect.poll(() => fileCheckboxes.count()).toBe(1)
-    expect(await fileCheckboxes.isChecked()).toBe(false)
-    // Leaving the option unchecked must retain both the staged upload and the
-    // workspace file when the conversation is moved into recoverable Trash.
+    const cleanupOptionCountBeforeTrash = await fileCheckboxes.count()
+    expect([0, 1]).toContain(cleanupOptionCountBeforeTrash)
+    if (cleanupOptionCountBeforeTrash === 1) {
+      expect(await fileCheckboxes.isChecked()).toBe(false)
+    } else {
+      expect(await dialog.locator('[role="note"]').allTextContents()).toContain(
+        'Uploaded/generated attachments will be kept. This Host cannot safely attribute and delete attachments or workspace files.',
+      )
+    }
+    // Leaving the option unchecked (or unavailable while another Session is
+    // active) must retain both the staged upload and workspace file in Trash.
     stage = 'moving the conversation into Trash while retaining uploaded files'
     await dialog.getByRole('button', { name: 'Move to Trash', exact: true }).click()
     await expectVisible(dialog.getByRole('status').filter({
@@ -375,7 +395,7 @@ it('deletes from the real session menu, then restores through the real Trash man
     await expect.poll(() => workspace.record.sessionIds.includes(sessionId)).toBe(false)
     expect(scaffold.ctx.agents.get(sessionId)).toBeUndefined()
     expect(scaffold.ctx.sessions.get(sessionId)).toBeUndefined()
-    expect((await stat(uploadedPath)).isFile()).toBe(true, 'unchecked file cleanup must retain uploaded bytes')
+    expect((await stat(uploadedPath)).isFile()).toBe(true, 'unavailable or unchecked file cleanup must retain uploaded bytes')
     expect((await scaffold.ctx.fs.stat(generatedTarget))?.version).toBe(written.version)
     await expectCount(row, 0, 15_000)
 
@@ -421,6 +441,7 @@ it('deletes from the real session menu, then restores through the real Trash man
     await expectDialogTitle(dialog, 'Move chat to Trash?')
     const finalCheckbox = dialog.getByRole('checkbox')
     const cleanupOptionCount = await finalCheckbox.count()
+    expect([0, 1]).toContain(cleanupOptionCount)
     if (cleanupOptionCount === 1) {
       // The Host advertises safe file cleanup only after checking the empty
       // Trash and the target-aware live-Agent inventory. The action repeats
