@@ -6,7 +6,7 @@
  * safety remain on the Host service and are supplied through its methods and
  * injected primitive helpers.
  */
-import { lstat, opendir } from 'node:fs/promises'
+import { lstat, opendir, realpath, rm } from 'node:fs/promises'
 import { basename, dirname, join } from 'node:path'
 import {
   readBoundedTransactionFile,
