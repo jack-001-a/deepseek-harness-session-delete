@@ -155,8 +155,8 @@ function mount(Component, props) {
 }
 
 let cachedDefinition
-let cachedChunkRegistration
-let pendingChunkImport
+let cachedChunkRegistrations = new Map()
+let pendingChunkImports = new Map()
 const pendingDialogForms = new Set()
 
 /**
@@ -170,7 +170,7 @@ async function loadPlugin(options = {}) {
     globalThis.window = {
       __ModuleLoader__: {
         load: (loaded) => {
-          if (typeof loaded.chunk === 'string') cachedChunkRegistration = loaded
+          if (typeof loaded.chunk === 'string') cachedChunkRegistrations.set(loaded.chunk, loaded)
           else cachedDefinition = loaded
         },
       },
@@ -199,16 +199,31 @@ async function loadPlugin(options = {}) {
   }
   require.async = async (spec) => {
     chunkRequests.push(spec)
-    if (spec !== './client.dialogs.js') throw new Error(`unexpected async require: ${spec}`)
-    if (options.chunkFailure === true) throw new Error('simulated dialog chunk transport failure')
-    if (cachedChunkRegistration === undefined) {
-      pendingChunkImport ??= import('../client.dialogs.js').then(() => {
-        assert.ok(cachedChunkRegistration, 'client.dialogs.js must register its package-local chunk')
-        return cachedChunkRegistration
-      })
+    const chunkFiles = {
+      './client.delete-dialog.js': 'client.delete-dialog.js',
+      './client.trash-manager.js': 'client.trash-manager.js',
     }
-    const registration = cachedChunkRegistration ?? await pendingChunkImport
-    assert.ok(registration, 'client.dialogs.js must register its package-local chunk')
+    const fileName = chunkFiles[spec]
+    if (fileName === undefined) throw new Error(`unexpected async require: ${spec}`)
+    if (options.chunkFailure === true || options.chunkFailure === spec) {
+      throw new Error('simulated package-local chunk transport failure: ' + spec)
+    }
+    if (!cachedChunkRegistrations.has(fileName)) {
+      let pending = pendingChunkImports.get(fileName)
+      if (pending === undefined) {
+        const sourcePath = fileName === 'client.delete-dialog.js'
+          ? '../client.delete-dialog.js'
+          : '../client.trash-manager.js'
+        pending = import(sourcePath).then(() => {
+          const registration = cachedChunkRegistrations.get(fileName)
+          assert.ok(registration, fileName + ' must register its package-local chunk')
+          return registration
+        })
+        pendingChunkImports.set(fileName, pending)
+      }
+    }
+    const registration = cachedChunkRegistrations.get(fileName) ?? await pendingChunkImports.get(fileName)
+    assert.ok(registration, fileName + ' must register its package-local chunk')
     return registration.factory(require)
   }
   return { plugin: cachedDefinition.factory(require), React, chunkRequests }
@@ -482,7 +497,7 @@ async function settle() {
   await Promise.resolve()
   // Await the module-registration operation itself, not just an arbitrary
   // number of timer turns.
-  if (pendingChunkImport !== undefined) await pendingChunkImport.catch(() => {})
+  if (pendingChunkImports.size > 0) await Promise.allSettled([...pendingChunkImports.values()])
   for (let turn = 0; turn < 4; turn += 1) {
     await new Promise((resolve) => setTimeout(resolve, 0))
   }
@@ -2402,7 +2417,7 @@ test('the dialog UI loads from a package-local chunk on demand', async () => {
   assert.deepEqual(chunkRequests, [])
   const { form } = renderDialog(registrations, dictionaries, React, 'en')
   await settle()
-  assert.deepEqual(chunkRequests, ['./client.dialogs.js'])
+  assert.deepEqual(chunkRequests, ['./client.delete-dialog.js'])
   const dialogTree = form.tree
   assert.equal(dialogTree.type?.name, 'HostDialog')
   assert.match(dialogTree.props.titleId, /session-a-title$/)
@@ -2410,7 +2425,7 @@ test('the dialog UI loads from a package-local chunk on demand', async () => {
 })
 
 test('a failed dialog chunk load never exposes a destructive action', async () => {
-  const { plugin, React } = await loadPlugin({ chunkFailure: true })
+  const { plugin, React } = await loadPlugin({ chunkFailure: './client.delete-dialog.js' })
   const { registrations, dictionaries, services } = applyPlugin(plugin)
   const { form } = renderDialog(registrations, dictionaries, React, 'en')
   await settle()
@@ -2422,4 +2437,37 @@ test('a failed dialog chunk load never exposes a destructive action', async () =
   assert.equal(services.rpcCalls.length, 0, 'a UI chunk failure must not issue a Host mutation')
   const buttons = footerButtons(form)
   assert.deepEqual(buttons.map(text), ['Close', 'Refresh'])
+})
+
+
+test('the Trash manager loads its own package-local chunk only when opened', async () => {
+  const { plugin, React, chunkRequests } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  assert.deepEqual(chunkRequests, [])
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    openTrashManager: true,
+    listTrash: async () => ({ entries: [] }),
+  })
+  await settle()
+  assert.deepEqual(chunkRequests, ['./client.trash-manager.js'])
+  assert.match(text(form.tree), /Trash is empty/)
+})
+
+test('a failed Trash chunk load never exposes a Trash mutation action', async () => {
+  const { plugin, React } = await loadPlugin({ chunkFailure: './client.trash-manager.js' })
+  const { registrations, dictionaries, services } = applyPlugin(plugin)
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    openTrashManager: true,
+    listTrash: async () => ({ entries: [] }),
+  })
+  await settle()
+  assert.equal(
+    form.tree.props.description,
+    'The Trash interface could not be loaded. No Trash action was attempted.',
+  )
+  assert.ok(findByRole(form, 'alert'))
+  assert.equal(services.rpcCalls.length, 0, 'a Trash UI chunk failure must not issue a Host mutation')
+  assert.deepEqual(footerButtons(form).map(text), ['Close', 'Refresh'])
 })

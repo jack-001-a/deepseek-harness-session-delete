@@ -124,7 +124,8 @@ test('all runtime modules are included in the npm package allowlist', async () =
     'session-agent-lifecycle.js',
     'session-host-metadata.js',
     'client.js',
-    'client.dialogs.js',
+    'client.delete-dialog.js',
+    'client.trash-manager.js',
   ]) {
     assert.ok(manifest.files.includes(file), file + ' must be shipped in the npm archive')
   }
@@ -256,18 +257,27 @@ test('attachment cleanup keeps a stable facade over inventory and tracking modul
 })
 
 
-test('Client dialog components live in the on-demand package-local chunk', async () => {
-  const [entry, chunk, manifest] = await Promise.all([
+
+test('delete confirmation and Trash manager live in separate on-demand Client chunks', async () => {
+  const [entry, deleteChunk, trashChunk, manifest] = await Promise.all([
     readFile(new URL('../client.js', import.meta.url), 'utf8'),
-    readFile(new URL('../client.dialogs.js', import.meta.url), 'utf8'),
+    readFile(new URL('../client.delete-dialog.js', import.meta.url), 'utf8'),
+    readFile(new URL('../client.trash-manager.js', import.meta.url), 'utf8'),
     readFile(new URL('../package.json', import.meta.url), 'utf8'),
   ])
   const pkg = JSON.parse(manifest)
-  assert.ok(entry.includes("require.async('./client.dialogs.js')"))
+  assert.ok(entry.includes("'./client.delete-dialog.js'"))
+  assert.ok(entry.includes("'./client.trash-manager.js'"))
+  assert.ok(entry.includes('require.async(chunk.path)'))
   assert.ok(!entry.includes('function DeleteConfirmForm('))
   assert.ok(!entry.includes('function TrashManagerDialog('))
-  assert.ok(chunk.includes("chunk: 'client.dialogs.js'"))
-  assert.ok(chunk.includes('createDialogComponents(shared)'))
-  assert.ok(chunk.includes('return Object.freeze({ DeleteConfirmForm, TrashManagerDialog })'))
-  assert.ok(pkg.files.includes('client.dialogs.js'), 'the Host must be able to serve the lazy chunk beside client.js')
+  assert.ok(deleteChunk.includes("chunk: 'client.delete-dialog.js'"))
+  assert.ok(deleteChunk.includes('createDeleteDialogComponent(shared)'))
+  assert.ok(deleteChunk.includes('return DeleteConfirmForm'))
+  assert.ok(trashChunk.includes("chunk: 'client.trash-manager.js'"))
+  assert.ok(trashChunk.includes('createTrashManagerComponent(shared)'))
+  assert.ok(trashChunk.includes('return TrashManagerDialog'))
+  assert.ok(pkg.files.includes('client.delete-dialog.js'))
+  assert.ok(pkg.files.includes('client.trash-manager.js'))
+  assert.ok(!pkg.files.includes('client.dialogs.js'))
 })

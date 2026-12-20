@@ -1413,88 +1413,89 @@ window.__ModuleLoader__.load({
     }) {
       const request = useDeleteRequest((pending) => pending)
       const trashOpen = useTrashManagerOpen((open) => open)
-      const visible = request !== null && request !== undefined || trashOpen !== null && trashOpen !== undefined
-      const [dialogComponents, setDialogComponents] = React.useState(undefined)
-      const [chunkLoadError, setChunkLoadError] = React.useState(false)
+      const dialogKind = request ? 'delete' : trashOpen ? 'trash' : undefined
+      const visible = dialogKind !== undefined
+      const [dialogComponents, setDialogComponents] = React.useState({})
+      const [chunkLoadErrorKind, setChunkLoadErrorKind] = React.useState(undefined)
       const [loadAttempt, setLoadAttempt] = React.useState(0)
+      const activeComponent = dialogKind === 'delete'
+        ? dialogComponents.DeleteConfirmForm
+        : dialogKind === 'trash'
+          ? dialogComponents.TrashManagerDialog
+          : undefined
 
       React.useEffect(() => {
-        if (!visible || dialogComponents !== undefined) return
+        if (!visible || activeComponent !== undefined) return
         let cancelled = false
+        const chunk = dialogKind === 'delete'
+          ? {
+            path: './client.delete-dialog.js',
+            factory: 'createDeleteDialogComponent',
+            componentKey: 'DeleteConfirmForm',
+            name: 'delete confirmation',
+          }
+          : {
+            path: './client.trash-manager.js',
+            factory: 'createTrashManagerComponent',
+            componentKey: 'TrashManagerDialog',
+            name: 'Trash manager',
+          }
+        setChunkLoadErrorKind(undefined)
         Promise.resolve()
           .then(() => {
             if (typeof require.async !== 'function') {
               throw new Error('The Host does not expose package-local async chunk loading.')
             }
-            return require.async('./client.dialogs.js')
+            return require.async(chunk.path)
           })
           .then((module) => {
-            if (typeof module?.createDialogComponents !== 'function') {
-              throw new Error('The Client dialog chunk did not register its component factory.')
+            if (typeof module?.[chunk.factory] !== 'function') {
+              throw new Error('The Client ' + chunk.name + ' chunk did not register its component factory.')
             }
-            const components = module.createDialogComponents({
-              React,
-              adapter,
-              NS,
-              FALLBACK_DESCRIBE,
-              FOCUSABLE_SELECTOR,
-              PlainDialog,
-              HostDialog,
-              focusableElements,
-              restoreFocus,
-              describeFailure,
-              describeActionFailure,
-              survivingChildren,
-              resolveMode,
+            const component = module[chunk.factory]({
+              React, adapter, NS, FALLBACK_DESCRIBE, FOCUSABLE_SELECTOR,
+              PlainDialog, HostDialog, focusableElements, restoreFocus,
+              describeFailure, describeActionFailure, survivingChildren, resolveMode,
             })
-            if (typeof components?.DeleteConfirmForm !== 'function'
-              || typeof components?.TrashManagerDialog !== 'function') {
-              throw new Error('The Client dialog chunk did not expose its required components.')
+            if (typeof component !== 'function') {
+              throw new Error('The Client ' + chunk.name + ' chunk did not expose its required component.')
             }
             if (cancelled) return
-            setDialogComponents(components)
-            setChunkLoadError(false)
+            setDialogComponents((current) => ({ ...current, [chunk.componentKey]: component }))
+            setChunkLoadErrorKind(undefined)
           })
           .catch((failure) => {
             if (!cancelled) {
               // Keep the UI fail-closed, but retain the loader/factory cause in
               // the Host console so a broken package-local chunk is diagnosable.
-              console.warn(`${LOG_PREFIX} dialog chunk load failed:`, failure)
-              setChunkLoadError(true)
+              console.warn(`${LOG_PREFIX} ${chunk.name} chunk load failed:`, failure)
+              setChunkLoadErrorKind(dialogKind)
             }
           })
         return () => {
           cancelled = true
         }
-      }, [visible, request?.sessionId, loadAttempt])
+      }, [visible, dialogKind, request?.sessionId, activeComponent, loadAttempt])
 
       const retryChunk = () => {
-        setChunkLoadError(false)
+        setChunkLoadErrorKind(undefined)
         setLoadAttempt((attempt) => attempt + 1)
       }
       const statusDialog = (title, description, onClose) => {
         const titleId = NS + '-chunk-status-title'
         const descriptionId = NS + '-chunk-status-description'
+        const chunkLoadError = chunkLoadErrorKind === dialogKind
         const footer = [
           h(adapter.Button, { key: 'close', type: 'button', variant: 'outline', onClick: onClose }, t('dialog.close')),
         ]
         if (chunkLoadError) {
           footer.push(h(adapter.Button, {
-            key: 'retry',
-            type: 'button',
-            variant: 'outline',
-            onClick: retryChunk,
+            key: 'retry', type: 'button', variant: 'outline', onClick: retryChunk,
           }, t('trash.refresh')))
         }
         const dialogProps = {
-          title,
-          titleId,
-          description,
-          descriptionId,
-          describedBy: descriptionId,
-          busy: !chunkLoadError,
-          closeLabel: t('dialog.close'),
-          onClose,
+          title, titleId, description, descriptionId, describedBy: descriptionId,
+          busy: !chunkLoadError, closeLabel: t('dialog.close'), onClose,
           children: h('div', {
             role: chunkLoadError ? 'alert' : 'status',
             className: chunkLoadError ? 'dshSessionDelete_error' : 'dshSessionDelete_status',
@@ -1505,19 +1506,12 @@ window.__ModuleLoader__.load({
       }
 
       if (request) {
-        if (dialogComponents !== undefined) {
+        if (dialogComponents.DeleteConfirmForm !== undefined) {
           // Keying the form by Session keeps in-flight and outcome state local
           // to the exact request even when another conversation is selected.
           return h(dialogComponents.DeleteConfirmForm, {
-            key: request.sessionId,
-            request,
-            settleDelete,
-            confirmDelete,
-            confirmDeletePermanently,
-            restoreSession,
-            purgeSession,
-            describeDeletion,
-            t,
+            key: request.sessionId, request, settleDelete, confirmDelete,
+            confirmDeletePermanently, restoreSession, purgeSession, describeDeletion, t,
           })
         }
         const close = () => {
@@ -1526,22 +1520,16 @@ window.__ModuleLoader__.load({
         }
         return statusDialog(
           t('dialog.title'),
-          chunkLoadError ? t('dialog.uiLoadFailed') : t('dialog.checking'),
+          chunkLoadErrorKind === 'delete' ? t('dialog.uiLoadFailed') : t('dialog.checking'),
           close,
         )
       }
 
       if (trashOpen) {
-        if (dialogComponents !== undefined) {
+        if (dialogComponents.TrashManagerDialog !== undefined) {
           return h(dialogComponents.TrashManagerDialog, {
-            opener: trashOpen.opener,
-            settleTrashManager,
-            listTrash,
-            restoreSession,
-            purgeSession,
-            describeDeletion,
-            updateTrashCount,
-            t,
+            opener: trashOpen.opener, settleTrashManager, listTrash,
+            restoreSession, purgeSession, describeDeletion, updateTrashCount, t,
           })
         }
         const close = () => {
@@ -1550,7 +1538,7 @@ window.__ModuleLoader__.load({
         }
         return statusDialog(
           t('trash.title'),
-          chunkLoadError ? t('trash.uiLoadFailed') : t('trash.loading'),
+          chunkLoadErrorKind === 'trash' ? t('trash.uiLoadFailed') : t('trash.loading'),
           close,
         )
       }
