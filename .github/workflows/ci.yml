@@ -81,6 +81,8 @@ jobs:
             'session-trash-index.js',
             'session-trash-maintenance.js',
             'session-artifacts.js',
+            'session-artifact-locator.js',
+            'session-artifact-operations.js',
             'session-workspace-accounting.js',
             'session-trash-transactions.js',
             'session-delete-transactions.js',

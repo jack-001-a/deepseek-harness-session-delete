@@ -1,7 +1,8 @@
 # Architecture
 
 This document describes the current implementation across index.js and its
-Host modules (session-artifacts.js, session-workspace-accounting.js,
+Host modules (session-artifacts.js, session-artifact-locator.js,
+session-artifact-operations.js, session-workspace-accounting.js,
 session-trash-transactions.js, session-delete-transactions.js,
 session-capabilities.js, session-agent-lifecycle.js,
 session-host-metadata.js, session-filesystem.js, session-lock.js, session-audit.js,
@@ -23,7 +24,9 @@ intended to make the safety boundaries reviewable before either side is changed.
 | Session capabilities | session-capabilities.js | Reports store/Trash capabilities and fails closed before advertising or preparing optional attachment cleanup |
 | Delete transactions | session-delete-transactions.js | Orchestrates live/stored deletion, preflight, irreversible artifact commit and fail-soft post-commit cleanup |
 | Trash transactions | session-trash-transactions.js | Serializes restore/purge with deletion, verifies interrupted moves, restores artifacts and records pending accounting recovery |
-| Session artifact I/O | session-artifacts.js | Verifies provider locators and owns artifact lookup, Trash movement, cross-device promotion and bounded removal retries |
+| Session artifact method facade | session-artifacts.js | Composes the locator and mutation method groups while preserving the Host prototype API |
+| Session artifact trust | session-artifact-locator.js | Resolves provider locators against the store root and validates a Trash root outside the store |
+| Session artifact I/O | session-artifact-operations.js | Owns Trash movement, cross-device promotion, bounded removal retries and physical-removal postconditions |
 | Filesystem safety | session-filesystem.js | Provides bounded reads, path canonicalization, Trash path validation, atomic metadata writes and artifact-tree identity comparisons |
 | Cross-process coordination | session-lock.js | Owns the per-session filesystem lock, audit lock and Host-native Session write lease |
 | Workspace transaction orchestration | index.js | Calls workspace capture/release/replay at the existing delete/restore commit points |
