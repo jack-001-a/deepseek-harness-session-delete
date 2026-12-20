@@ -13,6 +13,7 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ### Changed
 
+- Extract Trash manifest scanning, interrupted-move recovery and in-memory Trash index maintenance into session-trash-index.js, keeping mutation transactions and startup recovery orchestration on the Host service.
 - Extract bounded filesystem reads, canonical path checks, Trash path validation, atomic metadata replacement and artifact-tree identity comparison into session-filesystem.js.
 - Extract metadata-only audit append/read/trim behavior and its path-safety checks from the Host service into session-audit.js; keep the existing Host prototype API and fail-soft semantics.
 - Extract cross-process lock coordination and native Session write-handle management from the Host service into a dedicated runtime module; preserve the Host method contract and include every runtime module in syntax/package checks.
