@@ -1457,6 +1457,48 @@ test('a failed Trash listing is reported instead of shown as empty', async () =>
   assert.doesNotMatch(managerText, /Trash is empty/)
 })
 
+test('a failed Trash refresh clears stale mutations without replacing the last known count', async () => {
+  const { plugin, React } = await loadPlugin()
+  const { registrations, dictionaries } = applyPlugin(plugin)
+  let reads = 0
+  let count = -1
+  let failRefresh
+  const { form } = renderDialog(registrations, dictionaries, React, 'en', {
+    request: null,
+    trashManagerOpen: true,
+    updateTrashCount: (next) => { count = next },
+    listTrash: async () => {
+      reads += 1
+      if (reads === 2) return new Promise((_, reject) => { failRefresh = reject })
+      return { entries: [{ trashId: 'trash-a', sessionId: 'session-a' }] }
+    },
+  })
+  const find = (predicate) => {
+    let match
+    walk(form.tree, (node) => { if (predicate(node)) match = node })
+    return match
+  }
+  await settle()
+  find((node) => node.type === 'input' && node.props['aria-label'] === 'Select visible')
+    .props.onChange({ target: { checked: true } })
+  await settle()
+  assert.match(trashManagerText(form), /Restore selected/)
+  const refresh = find((node) => node.type === 'Button' && text(node) === 'Refresh')
+  refresh.props.onClick()
+  refresh.props.onClick()
+  await settle()
+  assert.equal(reads, 2)
+  failRefresh(new Error('permission denied'))
+  await settle()
+  assert.match(trashManagerText(form), /could not be loaded/i)
+  assert.doesNotMatch(trashManagerText(form), /Restore selected|Delete permanently|Trash is empty/)
+  assert.equal(count, 1)
+  find((node) => node.type === 'Button' && text(node) === 'Refresh').props.onClick()
+  await settle()
+  assert.match(trashManagerText(form), /session-a/)
+  assert.doesNotMatch(trashManagerText(form), /Restore selected/)
+})
+
 test('accounting-pending Trash entries can be finished but not purged', async () => {
   const { plugin, React } = await loadPlugin()
   const { registrations, dictionaries } = applyPlugin(plugin)

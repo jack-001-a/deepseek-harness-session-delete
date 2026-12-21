@@ -63,25 +63,40 @@ window.__ModuleLoader__.load({
       const bulkCancelRef = React.useRef(false)
       const rootRef = React.useRef(null)
       
+      // A refresh invalidates confirmations tied to the previous inventory.
+      // Share one listing for same-turn clicks before disabled state renders.
+      const refreshInFlightRef = React.useRef(null)
       const refresh = () => {
+      if (refreshInFlightRef.current !== null) return refreshInFlightRef.current
       setLoading(true)
       setLoadError(undefined)
-      return Promise.resolve()
+      setConfirmSessionId(undefined)
+      setPurgeConfirmation('')
+      setConfirmBulkPurge(false)
+      const pending = Promise.resolve()
       .then(() => listTrash())
       .then((result) => {
       if (!Array.isArray(result?.entries)) {
       throw new Error('sessionDelete/listTrash returned an invalid entry list')
       }
+      const ids = new Set(result.entries.map((entry) => entry.sessionId))
       setEntries(result.entries)
-      setSelectedSessionIds((current) => current.filter((sessionId) =>
-      result.entries.some((entry) => entry.sessionId === sessionId),
-      ))
+      setSelectedSessionIds((current) => current.filter((sessionId) => ids.has(sessionId)))
       updateTrashCount(result.entries.length)
       })
       .catch((failure) => {
+      // Retain the last known sidebar count, but never offer mutations using
+      // stale rows when the Host could not confirm their current state.
+      setEntries([])
+      setSelectedSessionIds([])
       setLoadError(describeActionFailure(t, failure, 'trash.loadFailed'))
       })
-      .finally(() => setLoading(false))
+      .finally(() => {
+      refreshInFlightRef.current = null
+      setLoading(false)
+      })
+      refreshInFlightRef.current = pending
+      return pending
       }
       
       const [retentionDays, setRetentionDays] = React.useState(7)
@@ -140,7 +155,7 @@ window.__ModuleLoader__.load({
       }
       }
       const runRestore = (entry) => {
-      if (actionInFlightRef.current) return
+      if (actionInFlightRef.current || refreshInFlightRef.current !== null) return
       actionInFlightRef.current = true
       setBusySessionId(entry.sessionId)
       setActionError(undefined)
@@ -170,7 +185,7 @@ window.__ModuleLoader__.load({
       })
       }
       const runPurge = (entry) => {
-      if (actionInFlightRef.current || purgeConfirmation !== entry.sessionId) return
+      if (actionInFlightRef.current || refreshInFlightRef.current !== null || purgeConfirmation !== entry.sessionId) return
       actionInFlightRef.current = true
       setBusySessionId(entry.sessionId)
       setActionError(undefined)
@@ -197,7 +212,7 @@ window.__ModuleLoader__.load({
       }
       
       const runBulkAction = (kind) => {
-      if (actionInFlightRef.current) return
+      if (actionInFlightRef.current || refreshInFlightRef.current !== null) return
       const targets = kind === 'purge'
       ? selectedEntries.filter((entry) => entry.restoreState !== 'accounting-pending')
       : selectedEntries

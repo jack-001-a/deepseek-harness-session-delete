@@ -6,6 +6,10 @@ and the project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.
 
 ## [Unreleased]
 
+### Fixed
+
+- Hide Trash mutation controls after a failed inventory refresh, reset confirmations on refresh, and coalesce duplicate refresh clicks.
+
 ### Security
 
 - Pin both CodeQL workflow steps to the same immutable 4.39.7 commit, including the upstream token-exposure security fix.
